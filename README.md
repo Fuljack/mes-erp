@@ -118,7 +118,20 @@ dotnet run --project src/Mes.DbMigrator
 首次执行会创建 `Mes` 数据库、应用全部 EF Core 迁移，并写入演示数据（车间、物料、三层 BOM、首张工单）与管理员账号。
 管理员初始密码取配置项 `Seed:AdminPassword`（`src/Mes.DbMigrator/appsettings.json`，开发值 `Mes@Dev2026!`），也可用环境变量 `Mes__Seed__AdminPassword` 覆盖（映射为 `Mes:Seed:AdminPassword`）；两者都未配置时回退 ABP 默认值。注意 admin 已存在时重跑 DbMigrator 不会覆盖其密码。
 
-### 3. 启动后端 API
+### 3. 安装前端 libs（首次 clone 必做）
+
+`wwwroot/libs` 是 `abp install-libs` 生成的前端静态资源，已被 `.gitignore` 排除、**不入库**。首次 clone 后必须执行一次，命令须在含 `package.json` 的 Host 项目目录下运行：
+
+```bash
+cd aspnet-core\src\Mes.HttpApi.Host
+abp install-libs
+```
+
+- 预期产出：`src/Mes.HttpApi.Host/wwwroot/libs`，约 551 个文件 / 9.07 MB
+- 漏做的后果：`/Account/Login` 等 MVC UI 页面报 `Could not find the bundle file '/libs/abp/core/abp.css' for the bundle 'LeptonXLite.Global'!`，页面样式与脚本失效；`/api` 接口本身不受影响，不要误判为后端 Bug
+- 原因与报错对照详见《环境搭建.md》§6.2
+
+### 4. 启动后端 API
 
 ```bash
 dotnet run --project src/Mes.HttpApi.Host
@@ -127,7 +140,7 @@ dotnet run --project src/Mes.HttpApi.Host
 - API 地址：`https://localhost:44300`（HTTP 重定向端口见 `launchSettings.json`）
 - Swagger：`https://localhost:44300/swagger`，四个分组 `m1-basic` / `m2-bom` / `m3-workorder` / `m4-inventory`
 
-### 4. 启动前端
+### 5. 启动前端
 
 ```bash
 cd ..\angular
@@ -139,7 +152,7 @@ npm start
 - 使用管理员账号登录（用户名 `admin`，密码为第 2 步设置的种子密码）
 - `proxy.conf.json` 已将 `/api`、`/connect` 代理到后端，保证同源，避免写操作被 AntiForgery 拦截返回 400
 
-### 5. 验证闭环
+### 6. 验证闭环
 
 按《回归测试清单.md》第 1 至 4 组走一遍：新建物料 → 建 BOM 并审批 → 建工单并下达 → 领料 → 报工 → 完工入库 → 核对库存台账。
 

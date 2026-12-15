@@ -300,7 +300,7 @@ ABP 对非 `GET` 请求启用 AntiForgery 校验，生产环境前后端同源�
 - 项目开启 `GenerateDocumentationFile`，**每个公开接口必须有 XML 注释**：`<summary>` 必写，含业务前置条件；`<param>` 说明参数约束；`<response code="400/409">` 标注可能返回的业务错误码。
 - Bearer 安全定义已在 Swagger 中注册，点击右上角 `Authorize` 填入 `access_token` 即可调试全部受保护接口。
 - 枚举在 Swagger 中展示为字符串枚举值，与 §1.2 的序列化约定一致。
-- **开发环境 libs 校验**：本仓库前端为 Angular，MVC UI 只承载 Swagger UI 与账户页面，未执行 `abp install-libs`，`wwwroot/libs` 缺失时 ABP 会让 Swagger UI 与 `swagger.json` 直接返回 `500`（`The Libs folder is missing!`）。宿主已在**仅开发环境**关闭该校验（`MesHttpApiHostModule` 中 `if (hostingEnvironment.IsDevelopment())` 分支设 `AbpMvcLibsOptions.CheckLibs = false`），该开关只跳过校验中间件，不改变 Swagger UI 与账户页面的路由和响应行为；生产环境行为不变（`Swagger:Enabled=false`）。
+- **前端 libs 前置**：本仓库前端为 Angular，MVC UI 只承载 Swagger UI 与账户页面，两者的样式与脚本均来自 `wwwroot/libs`。该目录由 `abp install-libs` 生成、被 `.gitignore` 排除**不入库**，首次 clone 后必须在 `src/Mes.HttpApi.Host` 目录执行一次。未安装时 ABP 的 libs 校验不通过：Swagger UI 与 `swagger.json` 返回 `500`（`The Libs folder is missing!`），账户页面报 `Could not find the bundle file '/libs/abp/core/abp.css' for the bundle 'LeptonXLite.Global'!`。宿主曾用 `AbpMvcLibsOptions.CheckLibs = false` 在开发环境跳过该校验，**该开关已移除**，缺 libs 会直接表现为请求失败而非静默降级；纯 REST 接口不依赖 libs。生产环境 `Swagger:Enabled=false`，行为不变。安装步骤与报错对照见《环境搭建.md》§6.2。
 
 XML 注释示例：
 

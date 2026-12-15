@@ -206,4 +206,97 @@ M1 的接口清单与权限点清单是按「先做物料纵向切片」的思�
 - 开发步骤勾选项与数据库设计、领域模型必须双向校验：数据库里表现为级联删除 + 外键首列唯一约束的表，大概率是聚合内子实体，不应在勾选项里被写成聚合根。
 - 聚合边界这类建模结论要在数据库设计中显式写一句，不能只靠 ERD 连线或索引结构让读者自行推断；否则实现阶段必然出现「要不要建独立仓储」的反复。
 - 涉及勾选项的修订只改文字、保留 `[ ]` 前缀，勾选动作始终由人完成，AI 不代勾。
+
+## wwwroot/libs 未安装导致宿主 MVC UI 页面 bundle 缺失
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+- 日期：2026-12-16
+
+### 问题描述
+
+新环境（首次 clone、CI 干净工作区）拉起 `Mes.HttpApi.Host` 后，Swagger 与 `/Account/Login` 等 MVC UI 页面无法正常渲染，控制台报 bundle 缺失；`wwwroot/libs` 目录在仓库中并不存在。
+
+### 错误表现
+
+- 浏览器控制台与 Host 日志报 `Could not find the bundle file '/libs/abp/core/abp.css' for the bundle 'LeptonXLite.Global'!`。
+- `/Account/Login` 页面样式与脚本全部失效，`/libs/...` 下的资源请求不成功；`/swagger` 与 `/swagger.json` 返回 `500`（`The Libs folder is missing!`）。
+- `/api/...` 业务接口本身正常（带令牌返回 200、未认证返回 401），出现「接口能用、界面难看」时容易被误判为后端业务 Bug。
+
+### 问题原因
+
+ABP 模板把 `wwwroot/libs` 定性为构建产物：内容由 `package.json` / `yarn.lock` 锁定、可由一条命令重建，故与 `node_modules/` 一并写入 `.gitignore`（`Mes/aspnet-core/.gitignore` 第 193 行 `node_modules/`、第 265 行 `**/wwwroot/libs/*`），不入库。新环境只 clone 代码、未执行 `abp install-libs`，目录自然为空，ABP 的 libs 校验不通过。
+
+此前为绕过该报错，宿主曾在开发环境设置 `AbpMvcLibsOptions.CheckLibs = false`，把「缺依赖」降级为静默跳过；该开关已在 commit `70b165f` 移除，改为启动即显式暴露失败。
+
+### 解决方案
+
+- 在 `Mes/aspnet-core/src/Mes.HttpApi.Host` 目录执行 `abp install-libs`（该目录含 `package.json`，在 `aspnet-core` 根目录执行不会生成 `wwwroot/libs`），实测生成 551 个文件 / 9.07 MB / 19 个顶层目录。
+- 《环境搭建.md》新增 §6.2「安装前端 libs（首次 clone 必做）」，含执行目录、预期产出、何时执行、耗时、不入库原因与「现象 → 含义」对照表；原 §6.2 / §6.3 / §6.4 顺延为 §6.3 / §6.4 / §6.5，§6.5 启动顺序清单由 5 步改为 6 步，第 3 步即 `abp install-libs`。
+- 《README.md》「四、五分钟本地启动」插入第 3 步「安装前端 libs（首次 clone 必做）」，原第 3 / 4 / 5 步顺延为 4 / 5 / 6。
+- 《回归测试清单.md》第 0 组新增 0.3（libs 已在 Host 目录安装、`wwwroot/libs` 非空约 551 文件、不依赖仓库自带）与 0.5（`/Account/Login` 样式正常、无 bundle 缺失报错），原 0.3–0.7 顺延为 0.4–0.9。
+- 《模块化开发步骤确认.md》§9.9 排障顺序在第 5 项插入「确认 `src/Mes.HttpApi.Host/wwwroot/libs` 存在，缺失则在该目录执行 `abp install-libs`」，原 5 / 6 顺延为 6 / 7。
+- 《API规范.md》§7 Swagger 约定新增「前端 libs 前置」：不入库原因、必须在 Host 目录执行一次、缺 libs 的报错原文、`CheckLibs` 开关已移除且缺 libs 表现为请求失败而非静默降级。
+
+### 涉及模块
+
+- 环境搭建（§6 启动系统新增 §6.2）
+- README（四、五分钟本地启动）
+- 回归测试清单（第 0 组环境与启动）
+- 模块化开发步骤确认（§9.9 排障顺序）
+- API规范（§7 Swagger 约定）
+- Mes/aspnet-core/.gitignore（`node_modules/` 与 `**/wwwroot/libs/*` 忽略规则）
+
+### 最终结果
+
+已解决。在 `src/Mes.HttpApi.Host` 执行 `abp install-libs` 后 `/swagger` 与 `/Account/Login` 正常渲染，落地 551 个文件 / 9.07 MB / 19 个顶层目录；六份文档同步写明「首次 clone 必装」，`CheckLibs = false` 的静默绕过已随 commit `70b165f` 移除，缺 libs 现在表现为启动即报错，而非页面悄悄失效。
+
+### 经验总结
+
+- 框架生成的静态资源目录（`wwwroot/libs`、`node_modules`）默认不入库，「clone 后一条命令」必须写进启动步骤的最前面，不能只留在排障章节。
+- 同一事实（libs 不入库）要同时落在「启动步骤 + 排障清单 + 接口契约说明」三处，任缺一处都会让下一个人从头踩一遍。
+- 用开关静默跳过框架校验只能掩盖缺依赖，一旦移除开关报错会集中爆发；宁可启动即失败，也不要留下「接口能用、界面难看」的模糊状态。
+- 报错原文（`Could not find the bundle file '/libs/abp/core/abp.css' for the bundle 'LeptonXLite.Global'!`）必须原样登记，便于直接检索定位。
+
+## ABP 10.7.1 模板 package.json 漏声明 jquery-migrate
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+- 日期：2026-12-16
+
+### 问题描述
+
+按 §6.2 在 Host 目录执行 `abp install-libs` 后 `wwwroot/libs` 已生成 551 个文件，但 LeptonXLite 主题的 bundle 仍引用 `jquery-migrate.js`，该包不在 Host 的 `package.json` 依赖中，bundle 构建阶段取不到对应文件。
+
+### 错误表现
+
+- bundle 配置引用 `/libs/jquery-migrate/jquery-migrate.js`，但 `wwwroot/libs` 下没有 `jquery-migrate` 目录，页面加载该资源返回 404，控制台报资源加载失败。
+- 该现象出现在「libs 已安装成功」的环境上，与 libs 整体缺失时的 bundle 报错不同，容易被误判为 `install-libs` 没执行成功。
+
+### 问题原因
+
+项目由 `abp new` 生成（ABP CLI 10.7.1 / ABP.IO 10.x），模板自带的 `package.json` 未显式声明 `jquery-migrate`，而 LeptonXLite 主题的 bundle 配置却依赖它。`install-libs` 只安装 `package.json` 中声明过的包，未声明的依赖不会落地到 `wwwroot/libs`。
+
+### 解决方案
+
+- 在 `Mes/aspnet-core/src/Mes.HttpApi.Host/package.json` 的 `dependencies` 中显式声明 `"jquery-migrate": "~4.0.2"`，随后在 Host 目录重跑 `abp install-libs`，`wwwroot/libs/jquery-migrate` 正常生成，bundle 引用可解析。
+- 依赖版本可复现性仍由入库的 `yarn.lock` 保证；`package.json` 或 `yarn.lock` 变更后必须重跑 `abp install-libs`，该约束已写入《环境搭建.md》§6.2「何时执行」一栏。
+
+### 涉及模块
+
+- Mes/aspnet-core/src/Mes.HttpApi.Host/package.json（依赖声明）
+- 环境搭建（§6.2 安装前端 libs）
+- MVC UI 主题 bundle（LeptonXLite.Global）
+
+### 最终结果
+
+已解决。`package.json` 补声明 `jquery-migrate` 并重跑 `install-libs` 后资源正常生成，登录页与 Swagger UI 不再报该资源缺失；同类「模板漏包」问题已有固定排查路径：先比对 bundle 引用的 `/libs/...` 路径与 `wwwroot/libs` 实际目录，再回查 `package.json` 是否声明对应依赖。
+
+### 经验总结
+
+- `install-libs` 的唯一输入是 `package.json`，bundle 中出现的每个 `/libs/...` 路径都应能在 `package.json` 找到对应依赖，否则属模板漏声明，需补依赖而非手工塞文件充数。
+- 主题 bundle 配置与 npm 依赖是两套清单，模板升级后极易不同步；升级 ABP 主版本后应把 bundle 引用的路径与 `wwwroot/libs` 目录全量比对一遍。
+- 与 libs 缺失的报错要区分登记：整体缺失报 bundle 找不到全局样式，单包缺失只报单个资源 404，两者的排查入口不同。
 *（内容由AI生成，仅供参考）*
