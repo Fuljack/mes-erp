@@ -3,6 +3,7 @@
   "name": "my-app",
   "private": true,
   "dependencies": {
-    "@abp/aspnetcore.mvc.ui.theme.leptonxlite": "~5.7.1"
+    "@abp/aspnetcore.mvc.ui.theme.leptonxlite": "~5.7.1",
+    "jquery-migrate": "~4.0.2"
   }
 }

@@ -31,7 +31,6 @@ using Volo.Abp.Account.Web;
 using Volo.Abp.AspNetCore.MultiTenancy;
 using Volo.Abp.AspNetCore.ExceptionHandling;
 using Volo.Abp.AspNetCore.Mvc;
-using Volo.Abp.AspNetCore.Mvc.Libs;
 using Volo.Abp.AspNetCore.Mvc.UI.Bundling;
 using Volo.Abp.AspNetCore.Mvc.UI.Theme.Shared;
 using Volo.Abp.AspNetCore.Serilog;
@@ -85,15 +84,6 @@ public class MesHttpApiHostModule : AbpModule
         ConfigureVirtualFileSystem(context);
         ConfigureCors(context, configuration);
         ConfigureSwaggerServices(context, configuration);
-
-        // 开发环境关闭 ABP 客户端库（wwwroot/libs）存在性校验。
-        // 本仓库前端为 Angular，MVC UI 只承载 Swagger UI 与账户页面，未执行 abp install-libs；
-        // 缺少 libs 目录会让 Swagger UI 与 swagger.json 直接返回 500，阻断接口契约核对。
-        // 该开关只跳过校验中间件，不改变 Swagger UI 与账户页面的路由和响应行为。
-        if (hostingEnvironment.IsDevelopment())
-        {
-            Configure<AbpMvcLibsOptions>(options => options.CheckLibs = false);
-        }
     }
 
     private void ConfigureAuthentication(ServiceConfigurationContext context)
