@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Threading.Tasks;
 using Mes.Permissions;
@@ -49,6 +50,7 @@ public class ProcessRouteStepsController : MesController
     /// <response code="400">序号非法/重复、工序名称为空、标准工时为负</response>
     /// <response code="404">工艺路线不存在</response>
     [HttpPost("{id}/steps")]
+    [ProducesResponseType(typeof(ProcessStepDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.ProcessRoutes.Manage)]
     public virtual Task<ProcessStepDto> CreateAsync(Guid id, CreateUpdateProcessStepDto input)
     {

@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Common;
@@ -66,6 +68,7 @@ public class ProcessRouteAppService : MesAppService, IProcessRouteAppService
     }
 
     /// <inheritdoc />
+    [ProducesResponseType(typeof(ProcessRouteDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.ProcessRoutes.Manage)]
     public async Task<ProcessRouteDto> CreateAsync(CreateUpdateProcessRouteDto input)
     {

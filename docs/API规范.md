@@ -195,6 +195,8 @@ GET /api/app/materials?Filter=铝&Sorting=code%20asc&SkipCount=0&MaxResultCount=
 | 409 | 状态冲突（非法状态流转）、并发冲突、库存不足 |
 | 500 | 未预期异常，仅返回通用提示，细节写 Serilog |
 
+> **401 实现说明（M1-S4 修正，2026-12-15）**：本表原已定义「未携带 Token → 401」，但 ABP 默认的 Cookie 认证方案会把未认证的 API 请求 `302` 重定向到 `/Account/Login`，与本文档不一致。S4 已在 API 宿主层修正（`MesHttpApiHostModule.ConfigureApiFriendlyCookieRedirects`）：`/api` 前缀路径的 `OnRedirectToLogin` 直接返回 `401`、`OnRedirectToAccessDenied` 返回 `403`，非 `/api` 路径（账户页、Swagger UI）保持原有重定向与页面行为。实测：未认证裸访问 `GET /api/app/materials` → `401`，无效 Bearer → `401`，有效令牌 → `200`，`/swagger/index.html` 与 `/Account/Login` 均 `200`。
+
 ### 5.3 错误码命名规则
 
 格式：`Mes:{模块}:{场景}`，PascalCase，模块取 `Material` / `Warehouse` / `Bom` / `WorkOrder` / `Inventory` / `Document`。
@@ -298,6 +300,7 @@ ABP 对非 `GET` 请求启用 AntiForgery 校验，生产环境前后端同源�
 - 项目开启 `GenerateDocumentationFile`，**每个公开接口必须有 XML 注释**：`<summary>` 必写，含业务前置条件；`<param>` 说明参数约束；`<response code="400/409">` 标注可能返回的业务错误码。
 - Bearer 安全定义已在 Swagger 中注册，点击右上角 `Authorize` 填入 `access_token` 即可调试全部受保护接口。
 - 枚举在 Swagger 中展示为字符串枚举值，与 §1.2 的序列化约定一致。
+- **开发环境 libs 校验**：本仓库前端为 Angular，MVC UI 只承载 Swagger UI 与账户页面，未执行 `abp install-libs`，`wwwroot/libs` 缺失时 ABP 会让 Swagger UI 与 `swagger.json` 直接返回 `500`（`The Libs folder is missing!`）。宿主已在**仅开发环境**关闭该校验（`MesHttpApiHostModule` 中 `if (hostingEnvironment.IsDevelopment())` 分支设 `AbpMvcLibsOptions.CheckLibs = false`），该开关只跳过校验中间件，不改变 Swagger UI 与账户页面的路由和响应行为；生产环境行为不变（`Swagger:Enabled=false`）。
 
 XML 注释示例：
 
@@ -337,6 +340,11 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 #### 8.1.1 完整接口契约表
 
 说明：`Filter` 统一走 §4.1 的包含匹配（大小写不敏感）；`Sorting` 的白名单随资源固定，见各行「路径/查询参数」列；缺少 `Authorization: Bearer` 返回 `401`，缺少该行权限点返回 `403`（见 §5.2、§6.3）。
+
+> **S4 实测对齐（2026-12-15）**：
+> 1. `m1-basic` 分组 Swagger JSON 实测 **27 个操作**（11 条路径），与下表 27 行逐条一一对应，无缺失、无多余。
+> 2. 六个创建端点（#3、#8、#13、#18、#23、#27）已在 Swagger 中声明 `201` 产出（`[ProducesResponseType(…, StatusCodes.Status201Created)]`），实测调用同样返回 `201`，声明与行为一致；实现未改动返回逻辑。
+> 3. 未认证响应按 §5.2 的 401 说明修正后实测一致：裸访问 → `401`、无效 Bearer → `401`、有效令牌 → `200`/`201`/`204`。
 
 | # | 方法 | 完整路径 | 所需权限点 | 路径 / 查询参数 | 请求体字段 | 成功响应 data | 状态码 | 可能触发的业务错误码 |
 |---|---|---|---|---|---|---|---|---|
@@ -545,8 +553,9 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | D11 | 已裁定（2026-12-15） | 产线删除（#20）与工艺路线删除（#25）原先均不做引用校验（产线不校验工单/报工引用，路线连带删除工序）；需求文档未定义此口径 | 裁定：为 `ProductionLineManager` 与 `ProcessRouteManager` 增加 `EnsureCanBeDeletedAsync`，并在两条删除链路中**真实调用**。M1 阶段两者均无真实可校验引用（工单表属 M3 未落地），方法体内以 `TODO(D11)` 注释标注「待 M3 落地后补工单引用校验」，未编造校验；M3 落地后在方法体内补充引用查询即可，API 契约不变 |
 | D12 | 已裁定（2026-12-15，保持现状） | 车间、产线、工艺路线、工序的写操作统一由单个 `Manage` 权限点覆盖（§6.3 已如此定义，与代码一致），无冲突。D13/D3 收敛后工序写操作沿用 `Mes.ProcessRoutes.Manage`，无独立权限点 | 裁定：**不拆分**，权限点保持现状，仅记录 |
 | D13 | 已裁定（2026-12-15） | 工序曾同时存在「独立资源」与「路线子路径」两套写入口（#27 与 #30、#31 等价），实现上均落到 `IProcessStepAppService` | 裁定：收敛为**唯一入口** `/api/app/process-routes/{id}/steps`（#26/#27）。已删除 `ProcessStepAppService`/`IProcessStepAppService` 及 `Mes.Application/ProcessSteps`、`Mes.Application.Contracts/ProcessSteps` 目录，删除工序独立资源 5 个端点（原 #28–#32）；DTO 因子路径复用而保留，迁至 `Mes.Application.Contracts/ProcessRoutes/ProcessStepDtos.cs`（namespace `Mes.ProcessRoutes`）；工序读写经 `ProcessRouteAppService.GetStepsAsync`/`CreateStepAsync` 落到 `ProcessRoute` 聚合，其接口方法标记 `[RemoteService(IsEnabled = false)]` 以避免与显式控制器重复暴露 |
-| D14 | 待验证 | 401/403 统一包装中的 `errors[0].code` 由 ABP 授权模块给出，项目未自定义登记，文档不冻结该值 | 列入待裁定：S4 联调时取值并补录 |
+| D14 | 已裁定（2026-12-15） | 401/403 统一包装中的 `errors[0].code` 由 ABP 授权模块给出，项目未自定义登记 | 实测补录：401 响应体为 `{"success":false,"data":null,"errors":[{"code":null,"message":"未提供有效的访问令牌或令牌已过期，请重新登录获取 Token。","details":null}]}`，`code` 确为 `null`，仅 `message` 有值。裁定：**不新增自定义错误码**，本文档不冻结 401 的 `errors[0].code` 取值，前端按 HTTP 状态码判定 |
 | D15 | 已裁定（2026-12-15） | 《需求文档.md》§10.3-2 原要求「为同一路线追加工序时，`sequenceNo` 与已有工序重复返回业务错误」，但原实现中新增工序（`POST /api/app/process-routes/{id}/steps`、原 `POST /api/app/process-steps`）的 `SequenceNo` 传值被忽略，一律由服务端取当前最大序号 +1 生成，追加时不存在重复可能；`Mes:ProcessStep:SequenceDuplicated` 仅在**更新**工序改号时触发 | 裁定：按需求 §10.3-2 执行——新增工序接受客户端 `sequenceNo`，**未传时**才取当前最大序号 +1（空路线从 1 开始）；传值重复抛 `Mes:ProcessStep:SequenceDuplicated`（400，`.WithData("sequenceNo", …)`）。§8.1.1 #27 与 §8.1.2 已按此更新 |
+| D16 | 实测差异（未修，待裁定） | §8.1 开篇与 §1.2 要求「枚举字段一律传枚举名、响应同样返回枚举名」，但 S4 实测：请求传枚举名（如 `"FinishedGood"`）与传序号（`0`/`2`）均被接受，**响应返回的 `category` 是数字**（实测 `"category": 2`），并非枚举名字符串 | 列入待裁定：本次 S4 未改动序列化配置（改动会变更已冻结契约，需前端同步）。M1-S5 前需裁定是否全局启用 `JsonStringEnumConverter`；若启用，§1.2/§7 与前端解析同步调整；若不启用，则修正本文档「响应返回枚举名」的表述为「响应返回枚举序号」 |
 
 ### 8.2 M2 BOM `/api/bom`
 

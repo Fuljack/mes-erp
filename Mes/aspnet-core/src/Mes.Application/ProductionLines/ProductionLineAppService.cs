@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Common;
@@ -65,6 +67,7 @@ public class ProductionLineAppService : MesAppService, IProductionLineAppService
     }
 
     /// <inheritdoc />
+    [ProducesResponseType(typeof(ProductionLineDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.ProductionLines.Manage)]
     public async Task<ProductionLineDto> CreateAsync(CreateUpdateProductionLineDto input)
     {

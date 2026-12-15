@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Common;
@@ -70,6 +72,7 @@ public class MaterialAppService : MesAppService, IMaterialAppService
     }
 
     /// <inheritdoc />
+    [ProducesResponseType(typeof(MaterialDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.Materials.Create)]
     public async Task<MaterialDto> CreateAsync(CreateUpdateMaterialDto input)
     {

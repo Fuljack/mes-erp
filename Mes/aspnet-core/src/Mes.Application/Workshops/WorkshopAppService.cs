@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Common;
@@ -60,6 +62,7 @@ public class WorkshopAppService : MesAppService, IWorkshopAppService
     }
 
     /// <inheritdoc />
+    [ProducesResponseType(typeof(WorkshopDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.Workshops.Manage)]
     public async Task<WorkshopDto> CreateAsync(CreateUpdateWorkshopDto input)
     {

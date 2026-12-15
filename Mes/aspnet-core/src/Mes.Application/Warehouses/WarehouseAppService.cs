@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Common;
@@ -70,6 +72,7 @@ public class WarehouseAppService : MesAppService, IWarehouseAppService
     }
 
     /// <inheritdoc />
+    [ProducesResponseType(typeof(WarehouseDto), StatusCodes.Status201Created)]
     [Authorize(MesPermissions.Warehouses.Manage)]
     public async Task<WarehouseDto> CreateAsync(CreateUpdateWarehouseDto input)
     {
