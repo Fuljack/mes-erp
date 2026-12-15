@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <Import Project="..\..\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Mes</RootNamespace>
+    <PreserveCompilationReferences>true</PreserveCompilationReferences>
+    <UserSecretsId>Mes-4681b4fd-151f-4221-84a4-929d86723e4c</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+    <PackageReference Include="Volo.Abp.AspNetCore.MultiTenancy" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.Autofac" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.AspNetCore.Serilog" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.Swashbuckle" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.Account.Web.OpenIddict" Version="10.7.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite" Version="5.4.0-preview*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mes.Application\Mes.Application.csproj" />
+    <ProjectReference Include="..\Mes.EntityFrameworkCore\Mes.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\Mes.HttpApi\Mes.HttpApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Logs\**" />
+    <Content Remove="Logs\**" />
+    <EmbeddedResource Remove="Logs\**" />
+    <None Remove="Logs\**" />
+  </ItemGroup>
+
+</Project>

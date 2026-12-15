@@ -1,0 +1,68 @@
+﻿{
+  "culture": "zh-Hans",
+  "texts": {
+    "AppName": "Mes",
+    "Menu:Home": "首页",
+    "Welcome": "欢迎",
+    "LongWelcomeMessage": "欢迎使用本应用程序。这是一个基于 ABP 框架的启动项目。更多信息，请访问 abp.io。",
+
+    "Mes:Material:CodeDuplicated": "物料编码 {code} 在租户内已存在，请更换后重试。",
+    "Mes:Material:InUse": "物料 {code} 已被工艺路线、BOM 或工单引用，不能删除。",
+    "Mes:Material:NotFound": "物料不存在或已被删除。",
+    "Mes:Material:CodeRequired": "物料编码不能为空。",
+    "Mes:Material:CodeTooLong": "物料编码长度不能超过 {maxLength} 个字符。",
+    "Mes:Material:NameRequired": "物料名称不能为空。",
+    "Mes:Material:SpecTooLong": "物料规格型号长度不能超过 {maxLength} 个字符。",
+    "Mes:Material:UnitRequired": "物料计量单位不能为空。",
+    "Mes:Material:SafetyStockNegative": "安全库存量不能为负数，当前值 {value}。",
+    "Mes:Material:DefaultWarehouseNotFound": "指定的默认仓库不存在或已被删除。",
+
+    "Mes:Warehouse:CodeDuplicated": "仓库编码 {code} 在租户内已存在，请更换后重试。",
+    "Mes:Warehouse:InUse": "仓库 {code} 被物料的默认仓库、下级仓库、库存流水或台账引用，不能删除。",
+    "Mes:Warehouse:NotFound": "仓库不存在或已被删除。",
+    "Mes:Warehouse:CodeRequired": "仓库编码不能为空。",
+    "Mes:Warehouse:NameRequired": "仓库名称不能为空。",
+    "Mes:Warehouse:ParentSelfReference": "上级仓库不能设置为自己。",
+    "Mes:Warehouse:ParentNotFound": "指定的上级仓库不存在或已被删除。",
+    "Mes:Warehouse:ParentCircularReference": "上级仓库设置会形成循环层级，操作已拒绝。",
+
+    "Mes:Workshop:NameDuplicated": "车间名称 {name} 在租户内已存在，请更换后重试。",
+    "Mes:Workshop:NotFound": "车间不存在或已被删除。",
+    "Mes:Workshop:NameRequired": "车间名称不能为空。",
+    "Mes:Workshop:InUse": "车间 {name} 下仍存在产线，无法删除，请先移除或转移其下产线。",
+
+    "Mes:ProductionLine:NameDuplicated": "产线名称 {name} 在该车间内已存在，请更换后重试。",
+    "Mes:ProductionLine:NameRequired": "产线名称不能为空。",
+    "Mes:ProductionLine:WorkshopRequired": "产线必须归属一个车间。",
+    "Mes:ProductionLine:WorkshopNotFound": "产线所属车间不存在或已被删除，请重新选择车间。",
+    "Mes:ProductionLine:NotFound": "产线不存在或已被删除。",
+
+    "Mes:ProcessRoute:ProductMaterialRequired": "工艺路线必须绑定产品物料。",
+    "Mes:ProcessRoute:ProductMaterialNotFound": "工艺路线绑定的产品物料不存在或已被删除。",
+    "Mes:ProcessRoute:NameDuplicated": "工艺路线名称 {name} 在租户内已存在，请更换后重试。",
+    "Mes:ProcessRoute:NotFound": "工艺路线不存在或已被删除。",
+    "Mes:ProcessRoute:NameRequired": "工艺路线名称不能为空。",
+
+    "Mes:ProcessStep:SequenceDuplicated": "工序序号 {sequenceNo} 在该工艺路线内已存在，请更换后重试。",
+    "Mes:ProcessStep:SequenceInvalid": "工序序号必须为正整数，当前值 {sequenceNo}。",
+    "Mes:ProcessStep:StepNameRequired": "工序名称不能为空。",
+    "Mes:ProcessStep:StandardHoursNegative": "标准工时不能为负数，当前值 {value}。",
+    "Mes:ProcessStep:NotFound": "工序不存在或已被删除。",
+
+    "Mes:Bom:CircularReference": "BOM 结构存在自引用或循环引用，如 A→B→A，无法继续展开。",
+
+    "Permission:Mes": "制造执行系统",
+    "Permission:Materials": "物料查询",
+    "Permission:Materials.Create": "新增物料",
+    "Permission:Materials.Update": "修改物料",
+    "Permission:Materials.Delete": "删除物料",
+    "Permission:Warehouses": "仓库查询",
+    "Permission:Warehouses.Manage": "仓库维护",
+    "Permission:ProcessRoutes": "工艺路线查询",
+    "Permission:ProcessRoutes.Manage": "工艺路线维护",
+    "Permission:Workshops": "车间查询",
+    "Permission:Workshops.Manage": "车间维护",
+    "Permission:ProductionLines": "产线查询",
+    "Permission:ProductionLines.Manage": "产线维护"
+  }
+}

@@ -1,0 +1,750 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_9026576cf6f811f191f5525400f8a581
+    ReservedCode1: g9loelW50Zmf5HNzdftcNu8S+/EsO5/L7NkJIZ34/vwe9CIQ+GYXKPpZ70aLaFrfqyQazecYFP49LVjGFw4ndF5J7DP6PU0y34FeDrF0YgleVqkX4JxI/hGQf67phfTRdBs2dU9HiZpZpOp6knAF8vLClpgmWpw99Ter+5woE61dOIG2keCWCXk4bzE=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_9026576cf6f811f191f5525400f8a581
+    ReservedCode2: g9loelW50Zmf5HNzdftcNu8S+/EsO5/L7NkJIZ34/vwe9CIQ+GYXKPpZ70aLaFrfqyQazecYFP49LVjGFw4ndF5J7DP6PU0y34FeDrF0YgleVqkX4JxI/hGQf67phfTRdBs2dU9HiZpZpOp6knAF8vLClpgmWpw99Ter+5woE61dOIG2keCWCXk4bzE=
+---
+
+# MES 系统 API 规范
+
+版本：v3.0｜日期：2026-12-13｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
+
+> 本文档是《需求文档.md》v3.0 的配套契约说明，对应需求文档 §2（业务模块范围）、§5（数据模型要点）、§8.1（API 契约规范）、§11（技术亮点）。接口清单只覆盖四个模块的主干能力，不含报表、财务与第三方集成。
+
+---
+
+## 1. 基础约定
+
+### 1.1 基础路径
+
+统一使用 `/api/{module}/{entity}` 两级前缀，module 与需求文档 §2 的模块编号一一对应：
+
+| 模块 | module 段 | 覆盖范围 | 需求文档章节 |
+|---|---|---|---|
+| M1 基础数据 | `app` | 物料、工艺路线、工序、车间、产线 | §3 M1 |
+| M2 BOM | `bom` | BOM 主数据、BOM 明细、展开计算 | §3 M2 |
+| M3 生产工单 | `workorder` | 工单、领料、报工、完工入库 | §3 M3 |
+| M4 库存 | `inventory` | 库存台账、出入库流水、盘点调整 | §3 M4 |
+
+- 实体段使用**复数小写连字符**形式：`materials`、`bom-headers`、`work-orders`、`stock-transactions`。
+- 业务动作以「实体 ID + 动词」作为子资源路径，例如 `/api/workorder/work-orders/{id}/release`，不使用 `?action=xxx` 这类查询参数承载写操作。
+- 不在 URL 中携带 API 版本号，版本通过 Swagger 文档分组区分，详见 §7。
+
+### 1.2 请求与响应格式
+
+| 项目 | 约定 |
+|---|---|
+| Content-Type | `application/json; charset=utf-8`（`GET` 之外的方法必须显式声明） |
+| 主键类型 | `Guid` 字符串（小写带连字符），对应需求文档 §5「所有实体继承 Entity<Guid>」 |
+| 时间格式 | ISO 8601，统一 UTC，如 `2026-12-13T08:30:00Z`；前端按浏览器时区展示 |
+| 数量与金额 | `decimal`，保留 4 位小数，序列化为 JSON 数值类型 |
+| 枚举 | 序列化为**字符串**（如 `"Released"` 而非 `2`），由 `JsonStringEnumConverter` 统一配置 |
+| 空值 | 未赋值的可选字段返回 `null`，不省略字段名 |
+
+---
+
+## 2. 统一响应包装
+
+### 2.1 包装结构
+
+所有接口返回统一包装体：
+
+```json
+{
+  "success": true,
+  "data": { },
+  "errors": []
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `success` | boolean | 业务是否成功；HTTP 4xx/5xx 时固定为 `false` |
+| `data` | object / array / null | 成功时为业务数据，失败时为 `null` |
+| `errors` | array | 失败时为错误对象数组，成功时为空数组 |
+
+ABP 框架默认直接返回 DTO 实体、错误走 `RemoteServiceErrorResponse`。本项目在 `Mes.HttpApi.Host` 层注册一个全局 `IAsyncResultFilter`，把两类返回统一收敛为上述包装体，前端只需处理一种结构。
+
+### 2.2 分页响应结构
+
+列表接口的 `data` 部分固定为：
+
+```json
+{
+  "success": true,
+  "data": {
+    "page": 1,
+    "pageSize": 10,
+    "totalCount": 37,
+    "items": []
+  },
+  "errors": []
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `page` | 当前页码，**从 1 开始**，由请求参数换算得出 |
+| `pageSize` | 每页条数，等于请求的 `MaxResultCount` |
+| `totalCount` | 满足筛选条件的总记录数（不受分页影响） |
+| `items` | 当前页数据数组 |
+
+> 换算关系：`page = SkipCount / MaxResultCount + 1`。前端分页组件只认 `page/pageSize`，后端接收 ABP 原生的 `SkipCount/MaxResultCount`，两者的换算在包装过滤器里完成，业务代码不感知。
+
+---
+
+## 3. REST 路由风格
+
+### 3.1 CRUD 标准映射
+
+| 操作 | 方法 | 路径 | 成功状态码 |
+|---|---|---|---|
+| 列表查询 | `GET` | `/api/{module}/{entities}` | 200 |
+| 单条详情 | `GET` | `/api/{module}/{entities}/{id}` | 200 |
+| 新增 | `POST` | `/api/{module}/{entities}` | 201 |
+| 全量更新 | `PUT` | `/api/{module}/{entities}/{id}` | 200 |
+| 删除 | `DELETE` | `/api/{module}/{entities}/{id}` | 204 |
+
+### 3.2 业务动作动词
+
+非 CRUD 的状态变更与计算类操作，统一以动词子路径表达，全部使用 `POST`：
+
+| 动词 | 语义 | 适用 |
+|---|---|---|
+| `submit` | 提交审批 | BOM 头、需审批单据 |
+| `approve` / `reject` | 审批通过 / 驳回 | BOM 头 |
+| `expand` | 多级展开计算 | BOM |
+| `release` | 下达工单 | 生产工单 |
+| `issue` | 领料发料确认 | 生产工单 |
+| `report` | 报工 | 生产工单 |
+| `complete` | 完工入库 | 生产工单 |
+| `close` | 关闭归档 | 生产工单 |
+| `cancel` | 作废 | 生产工单、单据 |
+| `adjust` | 盘点调整 | 库存 |
+
+约束：动词路径只做「发起一个明确业务动作」，不接受整体实体覆盖式更新；需要更新字段请走 `PUT`。
+
+---
+
+## 4. 列表查询参数
+
+### 4.1 通用参数
+
+| 参数 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `Filter` | string | 空 | 对主字段（编码 + 名称）做**包含**匹配，大小写不敏感，服务端拼接 `ILIKE '%' \|\| @Filter \|\| '%'` |
+| `Sorting` | string | 空（按 `CreationTime desc`） | 排序表达式，见 §4.2 |
+| `SkipCount` | int | 0 | 跳过条数，`>= 0` |
+| `MaxResultCount` | int | 10 | 每页条数，范围 `1–100`，超出按 100 截断 |
+
+`Filter` 是单一模糊入口，不承载字段级精确过滤。字段级筛选以显式查询参数传入，例如 `status`、`materialId`、`warehouseId`、`lineId`。
+
+### 4.2 Sorting 规则
+
+- 单字段：`code asc`、`creationTime desc`
+- 多字段：`status asc, code desc`（逗号分隔，优先级从左到右）
+- 方向缺省为 `asc`
+- **字段名白名单校验**：只接受实体对外暴露的排序字段，非法字段返回 `400`，避免任意列排序被打穿为查询引擎
+
+### 4.3 示例
+
+```
+GET /api/app/materials?Filter=铝&Sorting=code%20asc&SkipCount=0&MaxResultCount=10
+```
+
+对应 SQL 语义：`WHERE (code ILIKE '%铝%' OR name ILIKE '%铝%') ORDER BY code ASC LIMIT 10 OFFSET 0`
+
+---
+
+## 5. 错误响应与业务错误码
+
+### 5.1 错误结构
+
+```json
+{
+  "success": false,
+  "data": null,
+  "errors": [
+    {
+      "code": "Mes:Inventory:InsufficientStock",
+      "message": "物料 铝合金板材 库存不足，当前可用 12.0000，本次需求 20.0000。",
+      "details": null
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `code` | 机器可读错误码，命名规则见 §5.3；前端按此做分支处理与多语言映射 |
+| `message` | 中文可读提示，**可直接展示给用户**，不暴露堆栈与 SQL |
+| `details` | 字段级校验明细（键值对）或补充信息，无则为 `null` |
+
+### 5.2 HTTP 状态码映射
+
+| 状态码 | 场景 |
+|---|---|
+| 400 | 参数校验失败、业务前置条件不满足（如 BOM 环形引用） |
+| 401 | 未携带 Token 或 Token 过期 |
+| 403 | 已认证但缺少权限点 |
+| 404 | 资源不存在或已删除 |
+| 409 | 状态冲突（非法状态流转）、并发冲突、库存不足 |
+| 500 | 未预期异常，仅返回通用提示，细节写 Serilog |
+
+### 5.3 错误码命名规则
+
+格式：`Mes:{模块}:{场景}`，PascalCase，模块取 `Material` / `Warehouse` / `Bom` / `WorkOrder` / `Inventory` / `Document`。
+
+业务异常统一继承 ABP 的 `BusinessException`（基类为 `AbpException`），构造时传入 `code` 与本地化 Key；本地化资源放在 `Mes.Domain.Shared/Localization/Mes/zh-Hans.json`，同一个 Key 同时供给 API 与前端提示。
+
+| 错误码 | HTTP | 触发场景 |
+|---|---|---|
+| `Mes:Material:CodeDuplicated` | 409 | 物料编码重复 |
+| `Mes:Material:InUse` | 409 | 物料已被 BOM 或工单引用，禁止删除 |
+| `Mes:Warehouse:CodeDuplicated` | 409 | 仓库编码重复 |
+| `Mes:Warehouse:InUse` | 409 | 仓库被物料的默认仓库、下级仓库、库存流水或台账引用，禁止删除 |
+| `Mes:Bom:CircularReference` | 400 | BOM 展开时检测到环形引用（如 A→B→A） |
+| `Mes:Bom:NoActiveVersion` | 400 | 产品无生效版本 BOM，无法创建工单 |
+| `Mes:Bom:InvalidStatusTransition` | 409 | BOM 头状态流转非法 |
+| `Mes:WorkOrder:InvalidStateTransition` | 409 | 工单状态流转非法（如 Created 直接跳 Completed） |
+| `Mes:WorkOrder:MaterialNotIssued` | 400 | 领料未核销，不允许完工 |
+| `Mes:WorkOrder:OutputBelowThreshold` | 400 | 实际产量低于计划产量 95%，不允许完工 |
+| `Mes:WorkOrder:StepNotReported` | 400 | 存在未报工的工序 |
+| `Mes:Inventory:InsufficientStock` | 409 | 库存不足以支撑本次领料 |
+| `Mes:Inventory:ConcurrencyConflict` | 409 | 乐观锁版本号不一致，库存被并发修改 |
+| `Mes:Document:NumberGenerationFailed` | 500 | 单据号流水生成失败 |
+
+---
+
+## 6. 鉴权方式
+
+### 6.1 获取 Token
+
+认证由 OpenIddict + ASP.NET Core Identity 提供（需求文档 §1）。采用密码模式获取 JWT：
+
+```
+POST /connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=Mes_App&username=admin&password=***&scope=Mes
+```
+
+响应：
+
+```json
+{
+  "access_token": "eyJhbGciOi...",
+  "expires_in": 3600,
+  "token_type": "Bearer",
+  "refresh_token": "eyJhbGciOi..."
+}
+```
+
+- 访问令牌有效期 1 小时；过期后用 `grant_type=refresh_token&refresh_token=xxx` 换取新令牌。
+- 初始管理员账号由 `Mes.DbMigrator` 种子数据创建，密码取自环境变量 `Mes__Seed__AdminPassword`（需求文档 §6.4），不写入代码与文档。
+
+### 6.2 携带方式
+
+除 `/connect/token` 外的所有接口必须携带：
+
+```
+Authorization: Bearer <access_token>
+```
+
+### 6.3 权限点
+
+权限点通过 `PermissionDefinition` 在代码中定义（不入库，需求文档 §5），命名格式 `Mes.{资源}.{动作}`。权限点共 19 个，其中 M1 基础数据 12 个（物料 4 个、仓库 2 个、工艺路线 2 个、车间 2 个、产线 2 个），M2 至 M4 共 7 个：
+
+| 权限点 | 说明 |
+|---|---|
+| `Mes.Materials` | 物料查询 |
+| `Mes.Materials.Create` / `.Update` / `.Delete` | 物料维护 |
+| `Mes.Warehouses` | 仓库查询（列表、详情、下拉选项） |
+| `Mes.Warehouses.Manage` | 仓库新增、修改、删除 |
+| `Mes.ProcessRoutes` | 工艺路线查询（含路线下工序） |
+| `Mes.ProcessRoutes.Manage` | 工艺路线新增、修改、删除、追加工序 |
+| `Mes.Workshops` | 车间查询 |
+| `Mes.Workshops.Manage` | 车间新增、修改、删除 |
+| `Mes.ProductionLines` | 产线查询 |
+| `Mes.ProductionLines.Manage` | 产线新增、修改、删除 |
+| `Mes.Boms` / `Mes.Boms.Manage` | BOM 查询 / 维护与审批 |
+| `Mes.WorkOrders` | 工单查询 |
+| `Mes.WorkOrders.Manage` | 工单创建、下达、报工 |
+| `Mes.Production.Execute` | 领料、完工入库执行 |
+| `Mes.Inventories` | 库存查询 |
+| `Mes.Inventories.Adjust` | 盘点调整 |
+
+应用服务方法上以 `[Authorize(MesPermissions.WorkOrders.Manage)]` 声明。未认证返回 `401`，无权限返回 `403`。
+
+### 6.4 AntiForgery 约束
+
+ABP 对非 `GET` 请求启用 AntiForgery 校验，生产环境前后端同源部署（由 `Mes.HttpApi.Host` 托管 Angular 构建产物）时由框架自动下发并校验 Token。
+
+开发环境下 Angular 走 `localhost:4200`、后端走 `localhost:5000`，属跨源写操作，缺少 Token 会直接返回 `400`。两种处理方式（需求文档 §4.2.1）：
+
+1. **推荐**：在 Angular `proxy.conf.json` 中把 `/api` 与 `/connect` 代理到后端端口，使请求变为同源。
+2. 后端显式配置 CORS 并在请求头手动携带 `RequestVerificationToken`。
+
+---
+
+## 7. Swagger 约定
+
+- 仅开发环境开启：`/swagger`。生产环境通过配置项 `Swagger:Enabled=false` 关闭，避免接口清单外泄。
+- **按模块分组**，四个文档：`m1-basic`、`m2-bom`、`m3-workorder`、`m4-inventory`。分组依据是控制器上的 `[ApiExplorerSettings(GroupName = "m3-workorder")]`，与 §1.1 的 module 段保持一一对应。
+- 项目开启 `GenerateDocumentationFile`，**每个公开接口必须有 XML 注释**：`<summary>` 必写，含业务前置条件；`<param>` 说明参数约束；`<response code="400/409">` 标注可能返回的业务错误码。
+- Bearer 安全定义已在 Swagger 中注册，点击右上角 `Authorize` 填入 `access_token` 即可调试全部受保护接口。
+- 枚举在 Swagger 中展示为字符串枚举值，与 §1.2 的序列化约定一致。
+
+XML 注释示例：
+
+```csharp
+/// <summary>
+/// 下达生产工单。仅 Created 状态可下达，下达后进入 Released，并锁定 BOM 版本。
+/// </summary>
+/// <param name="id">工单 ID</param>
+/// <response code="200">下达成功，返回更新后的工单</response>
+/// <response code="409">当前状态不允许下达，错误码 Mes:WorkOrder:InvalidStateTransition</response>
+```
+
+---
+
+## 8. 各模块接口清单与示例
+
+以下按模块列接口清单：§8.1 为 M1 的可冻结完整契约表（含路径、权限点、参数、字段、状态码与错误码），§8.2 起仍只列主干接口。请求体省略审计字段（`creationTime`、`creatorId` 等由框架自动填充，不接收客户端传入）。
+
+### 8.1 M1 基础数据 `/api/app`
+
+M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（URL 段经 `MesUrlControllerNameNormalizer` 复数化）+ 1 个显式控制器（`ProcessRouteStepsController`）暴露，Swagger 文档分组 `m1-basic`、路由前缀 `api/app`。
+
+| 资源 | 端点段 | 端点数 |
+|---|---|---|
+| 物料 | `/api/app/materials` | 5 |
+| 仓库 | `/api/app/warehouses` | 5 |
+| 车间 | `/api/app/workshops` | 5 |
+| 产线 | `/api/app/production-lines` | 5 |
+| 工艺路线 | `/api/app/process-routes` | 5 |
+| 工艺路线工序（动词子路径） | `/api/app/process-routes/{id}/steps` | 2 |
+| **合计** | | **27** |
+
+> D13/D3 裁定（见 §8.1.5）：工序为工艺路线聚合内的子实体，读写入口统一收敛到 `/api/app/process-routes/{id}/steps`，原「工序独立资源」`/api/app/process-steps` 的 5 个端点（原 #28–#32）已删除，因此总数由 32 降为 27。工序数据只能经工艺路线聚合操作，不再有独立资源路径。
+> 文档原列的 16 个主端点（物料 5、仓库 5、工艺路线 4、车间 1、产线 1）已全部保留在下表；其余端点为 S3 接口层已实现、原文档未列的单条详情与写操作端点，本次按实际代码补齐。
+> 请求体不含审计字段（`creationTime`、`creatorId`、`lastModificationTime` 等由框架填充，客户端传入无效）；枚举字段一律传枚举名（`category` 取 `RawMaterial` / `SemiFinished` / `FinishedGood`，与《数据库设计.md》§3.4 的 `MaterialCategory` 一致），响应同样返回枚举名。
+
+#### 8.1.1 完整接口契约表
+
+说明：`Filter` 统一走 §4.1 的包含匹配（大小写不敏感）；`Sorting` 的白名单随资源固定，见各行「路径/查询参数」列；缺少 `Authorization: Bearer` 返回 `401`，缺少该行权限点返回 `403`（见 §5.2、§6.3）。
+
+| # | 方法 | 完整路径 | 所需权限点 | 路径 / 查询参数 | 请求体字段 | 成功响应 data | 状态码 | 可能触发的业务错误码 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `GET` | `/api/app/materials` | `Mes.Materials` | `Filter`: string 可选（空）；`category`: enum? 可选；`isActive`: bool? 可选；`Sorting`: string 可选（缺省按 `creationTime` 降序，白名单 `code`/`name`/`spec`/`unit`/`category`/`safetyStockQty`/`isActive`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `MaterialDto[]` | 200 | 非法 `Sorting` 字段 → 400（`AbpValidationException`，见 §8.1.5-D9） |
+| 2 | `GET` | `/api/app/materials/{id}` | `Mes.Materials` | `id`: guid 必填（路径） | 无 | `MaterialDto` | 200 | 资源不存在 → 404（框架 `EntityNotFoundException`，见 §8.1.5-D5） |
+| 3 | `POST` | `/api/app/materials` | `Mes.Materials.Create` | 无 | `code`: string 必填，≤32；`name`: string 必填，≤128；`spec`: string? 可选，≤256；`unit`: string 必填，≤16；`category`: enum? 可选（`RawMaterial`/`SemiFinished`/`FinishedGood`）；`defaultWarehouseId`: guid? 可选；`safetyStockQty`: decimal 可选（默认 0，≥0，精度 18,4）；`isActive`: bool 可选（默认 `true`） | `MaterialDto` | 201 | `Mes:Material:CodeRequired`(400)、`CodeTooLong`(400)、`NameRequired`(400)、`SpecTooLong`(400)、`UnitRequired`(400)、`SafetyStockNegative`(400)、`DefaultWarehouseNotFound`(400)、`CodeDuplicated`(409) |
+| 4 | `PUT` | `/api/app/materials/{id}` | `Mes.Materials.Update` | `id`: guid 必填（路径） | 同 #3（全量覆盖，字段必填性一致） | `MaterialDto` | 200 | 同 #3；另资源不存在 → 404 |
+| 5 | `DELETE` | `/api/app/materials/{id}` | `Mes.Materials.Delete` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | `Mes:Material:InUse`(409，当前只校验被工艺路线 `productMaterialId` 引用；BOM(M2)/工单(M3) 引用校验待补，见 §8.1.5-D8)；资源不存在 → 404 |
+| 6 | `GET` | `/api/app/warehouses` | `Mes.Warehouses` | `Filter`: string 可选（匹配 `code`+`name`）；`parentId`: guid? 可选；`isActive`: bool? 可选；`Sorting`: string 可选（缺省 `creationTime` 降序，白名单 `code`/`name`/`location`/`isActive`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `WarehouseDto[]` | 200 | 非法 `Sorting` 字段 → 400 |
+| 7 | `GET` | `/api/app/warehouses/{id}` | `Mes.Warehouses` | `id`: guid 必填（路径） | 无 | `WarehouseDto` | 200 | 资源不存在 → 404 |
+| 8 | `POST` | `/api/app/warehouses` | `Mes.Warehouses.Manage` | 无 | `code`: string 必填，≤32（租户内唯一）；`name`: string 必填，≤64；`parentId`: guid? 可选（上级仓库）；`location`: string? 可选，≤128；`isActive`: bool 可选（默认 `true`） | `WarehouseDto` | 201 | `Mes:Warehouse:CodeRequired`(400)、`NameRequired`(400)、`ParentSelfReference`(400)、`ParentNotFound`(400)、`ParentCircularReference`(400)、`CodeDuplicated`(409) |
+| 9 | `PUT` | `/api/app/warehouses/{id}` | `Mes.Warehouses.Manage` | `id`: guid 必填（路径） | 同 #8（全量覆盖） | `WarehouseDto` | 200 | 同 #8；另资源不存在 → 404 |
+| 10 | `DELETE` | `/api/app/warehouses/{id}` | `Mes.Warehouses.Manage` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | `Mes:Warehouse:InUse`(409，存在下级仓库或被物料 `defaultWarehouseId` 引用)；资源不存在 → 404 |
+| 11 | `GET` | `/api/app/workshops` | `Mes.Workshops` | `Filter`: string 可选（仅匹配 `name`）；`Sorting`: string 可选（缺省按 `name` 升序，白名单 `name`/`location`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `WorkshopDto[]` | 200 | 非法 `Sorting` 字段 → 400 |
+| 12 | `GET` | `/api/app/workshops/{id}` | `Mes.Workshops` | `id`: guid 必填（路径） | 无 | `WorkshopDto` | 200 | 资源不存在 → 404 |
+| 13 | `POST` | `/api/app/workshops` | `Mes.Workshops.Manage` | 无 | `name`: string 必填，≤64（租户内唯一）；`location`: string? 可选，≤128 | `WorkshopDto` | 201 | `Mes:Workshop:NameRequired`(400)、`NameDuplicated`(409) |
+| 14 | `PUT` | `/api/app/workshops/{id}` | `Mes.Workshops.Manage` | `id`: guid 必填（路径） | 同 #13（全量覆盖） | `WorkshopDto` | 200 | 同 #13；另资源不存在 → 404 |
+| 15 | `DELETE` | `/api/app/workshops/{id}` | `Mes.Workshops.Manage` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | `Mes:Workshop:InUse`(409，车间下存在产线)；资源不存在 → 404 |
+| 16 | `GET` | `/api/app/production-lines` | `Mes.ProductionLines` | `Filter`: string 可选（仅匹配 `name`）；`workshopId`: guid? 可选；`Sorting`: string 可选（缺省按 `name` 升序，白名单 `name`/`workshopId`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `ProductionLineDto[]` | 200 | 非法 `Sorting` 字段 → 400 |
+| 17 | `GET` | `/api/app/production-lines/{id}` | `Mes.ProductionLines` | `id`: guid 必填（路径） | 无 | `ProductionLineDto` | 200 | 资源不存在 → 404 |
+| 18 | `POST` | `/api/app/production-lines` | `Mes.ProductionLines.Manage` | 无 | `name`: string 必填，≤64（同一车间内唯一）；`workshopId`: guid 必填 | `ProductionLineDto` | 201 | `Mes:ProductionLine:WorkshopRequired`(400)、`WorkshopNotFound`(400)、`NameRequired`(400)、`NameDuplicated`(409) |
+| 19 | `PUT` | `/api/app/production-lines/{id}` | `Mes.ProductionLines.Manage` | `id`: guid 必填（路径） | 同 #18（全量覆盖） | `ProductionLineDto` | 200 | 同 #18；另资源不存在 → 404 |
+| 20 | `DELETE` | `/api/app/production-lines/{id}` | `Mes.ProductionLines.Manage` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | 资源不存在 → 404（删除前经 `ProductionLineManager.EnsureCanBeDeletedAsync` 校验；M1 阶段该方法无可校验引用，工单/报工引用校验待 M3 落地后补，见 §8.1.5-D11） |
+| 21 | `GET` | `/api/app/process-routes` | `Mes.ProcessRoutes` | `Filter`: string 可选（仅匹配 `name`）；`productMaterialId`: guid? 可选；`Sorting`: string 可选（缺省按 `name` 升序，白名单 `name`/`productMaterialId`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `ProcessRouteDto[]` | 200 | 非法 `Sorting` 字段 → 400 |
+| 22 | `GET` | `/api/app/process-routes/{id}` | `Mes.ProcessRoutes` | `id`: guid 必填（路径） | 无 | `ProcessRouteDto` | 200 | 资源不存在 → 404 |
+| 23 | `POST` | `/api/app/process-routes` | `Mes.ProcessRoutes.Manage` | 无 | `productMaterialId`: guid 必填（绑定产品物料）；`name`: string 必填，≤64（租户内唯一）；`description`: string? 可选，≤512 | `ProcessRouteDto` | 201 | `Mes:ProcessRoute:ProductMaterialRequired`(400)、`ProductMaterialNotFound`(400)、`NameRequired`(400)、`NameDuplicated`(409) |
+| 24 | `PUT` | `/api/app/process-routes/{id}` | `Mes.ProcessRoutes.Manage` | `id`: guid 必填（路径） | 同 #23（全量覆盖） | `ProcessRouteDto` | 200 | 同 #23；另资源不存在 → 404 |
+| 25 | `DELETE` | `/api/app/process-routes/{id}` | `Mes.ProcessRoutes.Manage` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | 资源不存在 → 404（连带删除路线下全部工序；删除前经 `ProcessRouteManager.EnsureCanBeDeletedAsync` 校验，M1 阶段无可校验引用，工单引用校验待 M3 落地后补，见 §8.1.5-D11） |
+| 26 | `GET` | `/api/app/process-routes/{id}/steps` | `Mes.ProcessRoutes` | `id`: guid 必填（路径） | 无 | `ListResultDto`：`items` 为 `ProcessStepDto[]`，按 `sequenceNo` 升序，**不分页** | 200 | 路线不存在 → 404 |
+| 27 | `POST` | `/api/app/process-routes/{id}/steps` | `Mes.ProcessRoutes.Manage` | `id`: guid 必填（路径） | `sequenceNo`: int? 可选（**客户端可指定**；未传时由服务端取当前最大序号 +1，空路线从 1 开始；与既有工序序号冲突返回 `Mes:ProcessStep:SequenceDuplicated`，见 §8.1.5-D15）；`stepName`: string 必填，≤64；`standardHours`: decimal? 可选，≥0，精度 10,2 | `ProcessStepDto` | 201 | `Mes:ProcessStep:StepNameRequired`(400)、`SequenceInvalid`(400)、`SequenceDuplicated`(400)、`StandardHoursNegative`(400)；路线不存在 → 404 |
+
+#### 8.1.2 响应体字段契约（DTO）
+
+所有响应统一包在 `{success, data, errors}` 中（§2.1），下表字段均位于 `data` 内或 `data.items[]` 元素内；`creationTime` 由框架写入，前端只读。
+
+**`MaterialDto`（#1–#5）**
+
+| 字段 | 类型 | 必返 | 说明 |
+|---|---|---|---|
+| `id` | guid | 是 | 主键 |
+| `code` | string | 是 | 物料编码，≤32，租户内唯一 |
+| `name` | string | 是 | 物料名称，≤128 |
+| `spec` | string? | 否 | 规格型号，≤256 |
+| `unit` | string | 是 | 计量单位，≤16 |
+| `category` | enum? | 否 | `RawMaterial`/`SemiFinished`/`FinishedGood` |
+| `defaultWarehouseId` | guid? | 否 | 默认仓库 |
+| `safetyStockQty` | decimal | 是 | 安全库存，精度 18,4，默认 0 |
+| `isActive` | bool | 是 | 是否启用 |
+| `creationTime` | datetime | 是 | 创建时间（`timestamptz`，带时区偏移） |
+
+**`WarehouseDto`（#6–#10）**：`id`、`code`（≤32）、`name`（≤64）、`parentId`（guid?）、`location`（string?，≤128）、`isActive`（bool）、`creationTime`。
+
+**`WorkshopDto`（#11–#15）**：`id`、`name`（≤64）、`location`（string?，≤128）、`creationTime`。
+
+**`ProductionLineDto`（#16–#20）**：`id`、`name`（≤64）、`workshopId`（guid）、`creationTime`。
+
+**`ProcessRouteDto`（#21–#25）**：`id`、`productMaterialId`（guid）、`name`（≤64）、`description`（string?，≤512）、`creationTime`。
+
+**`ProcessStepDto`（#26–#27）**：`id`、`routeId`（guid）、`sequenceNo`（int）、`stepName`（≤64）、`standardHours`（decimal?，精度 10,2）。
+
+> 分页端点（#1/#6/#11/#16/#21）的 `data` 除 `items` 外固定含 `page`/`pageSize`/`totalCount`（§2.2）；`ListResultDto` 端点（#26）的 `data` 只有 `items`，不含分页三字段。
+
+#### 8.1.3 统一响应包装与分页响应样例
+
+**(1) 列表查询（分页，一条数据）** —— `GET /api/app/materials?Filter=铝&Sorting=code asc&SkipCount=0&MaxResultCount=10`
+
+```json
+{
+  "success": true,
+  "data": {
+    "page": 1,
+    "pageSize": 10,
+    "totalCount": 1,
+    "items": [
+      {
+        "id": "8c2e4a71-5b3d-4e6f-9a08-1c2d3e4f5a6b",
+        "code": "RM-AL-001",
+        "name": "铝合金板材",
+        "spec": "2.0mm*1000mm*2000mm",
+        "unit": "张",
+        "category": "RawMaterial",
+        "defaultWarehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+        "safetyStockQty": 50.0000,
+        "isActive": true,
+        "creationTime": "2026-12-15T09:30:00+08:00"
+      }
+    ]
+  },
+  "errors": []
+}
+```
+
+**(2) 单条详情** —— `GET /api/app/materials/8c2e4a71-5b3d-4e6f-9a08-1c2d3e4f5a6b`，`data` 直接是对象，不带 `page`/`pageSize`/`totalCount`：
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "8c2e4a71-5b3d-4e6f-9a08-1c2d3e4f5a6b",
+    "code": "RM-AL-001",
+    "name": "铝合金板材",
+    "spec": "2.0mm*1000mm*2000mm",
+    "unit": "张",
+    "category": "RawMaterial",
+    "defaultWarehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+    "safetyStockQty": 50.0000,
+    "isActive": true,
+    "creationTime": "2026-12-15T09:30:00+08:00"
+  },
+  "errors": []
+}
+```
+
+**(3) 创建成功（201）** —— `POST /api/app/materials`
+
+请求：
+
+```json
+{
+  "code": "RM-AL-001",
+  "name": "铝合金板材",
+  "spec": "2.0mm*1000mm*2000mm",
+  "unit": "张",
+  "category": "RawMaterial",
+  "defaultWarehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+  "safetyStockQty": 50,
+  "isActive": true
+}
+```
+
+响应 `201`（`data` 为完整 `MaterialDto`，不是仅 `id`）：
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "8c2e4a71-5b3d-4e6f-9a08-1c2d3e4f5a6b",
+    "code": "RM-AL-001",
+    "name": "铝合金板材",
+    "spec": "2.0mm*1000mm*2000mm",
+    "unit": "张",
+    "category": "RawMaterial",
+    "defaultWarehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+    "safetyStockQty": 50.0000,
+    "isActive": true,
+    "creationTime": "2026-12-15T09:30:00+08:00"
+  },
+  "errors": []
+}
+```
+
+> `201` 由包装过滤器按动作名前缀（`Create*`/`Add*`）判定后写入；`DELETE` 端点为 `void` 动作，返回 `204` 且无响应体，包装过滤器不介入。
+
+#### 8.1.4 错误响应样例
+
+错误体统一为 `{success:false, data:null, errors:[...]}`，`message` 取自 `Mes.Domain.Shared/Localization/Mes/zh-Hans.json`，`{code}` 等占位由 `BusinessException.WithData(...)` 传入（占位填充需在 S4 联调中实测核验，见 §8.1.5-D10）。
+
+**(1) `Mes:Material:InUse`（409）** —— `DELETE /api/app/materials/8c2e4a71-5b3d-4e6f-9a08-1c2d3e4f5a6b`，该物料已被工艺路线引用：
+
+```json
+{
+  "success": false,
+  "data": null,
+  "errors": [
+    {
+      "code": "Mes:Material:InUse",
+      "message": "物料 RM-AL-001 已被工艺路线、BOM 或工单引用，不能删除。",
+      "details": null
+    }
+  ]
+}
+```
+
+**(2) `Mes:Material:CodeDuplicated`（409）** —— `POST /api/app/materials`，编码重复：
+
+```json
+{
+  "success": false,
+  "data": null,
+  "errors": [
+    {
+      "code": "Mes:Material:CodeDuplicated",
+      "message": "物料编码 RM-AL-001 在租户内已存在，请更换后重试。",
+      "details": null
+    }
+  ]
+}
+```
+
+**(3) 鉴权失败（401 / 403）** —— 响应体同样收敛为统一包装：`401` 的 `errors[0].message` 固定为「未提供有效的访问令牌或令牌已过期，请重新登录获取 Token。」，`403` 固定为「当前用户缺少访问该资源所需的权限点。」，由 `MesStatusCodeBodyMiddleware` 在响应体为空时补写，避免前端解析到空 body。`errors[0].code` 由 ABP 授权模块给出、项目未自定义，本次不冻结该值（见 §8.1.5-D14）。
+
+#### 8.1.5 差异与待裁定清单
+
+| 编号 | 类型 | 差异内容 | 处置 |
+|---|---|---|---|
+| D1 | 文档缺口 | 文档原列 16 个端点，实现原为 32 个（新增车间/产线/工艺路线的单条详情与写操作、工序独立资源 5 个端点等 16 个） | 已按代码在 §8.1.1 补齐；D13/D3 裁定后删除工序独立资源 5 个端点，现为 **27 个** |
+| D2 | 文档错误 | 原「新增物料」响应样例只列 `id`/`code`/`name`/`unit`/`isActive` 5 个字段，实现返回完整 `MaterialDto`（10 字段） | 已按实现修正 §8.1.3-(3) |
+| D3 | 已裁定（2026-12-15） | 工序列表曾存在两条路径（`/api/app/process-steps` 与 `/api/app/process-routes/{id}/steps`），返回均为 `ListResultDto` 且**不分页**，与 §2.2「列表接口的 data 固定含 page/pageSize/totalCount」的表述不一致 | 裁定：保留唯一路径 `/api/app/process-routes/{id}/steps`（#26），删除独立资源路径；工序子路径为聚合内子集合，**不分页**，§2.2 仅约束分页端点。已按此重写 §8.1.1 |
+| D4 | 语义待裁定 | `Filter` 实际匹配字段随资源而异：物料/仓库匹配 `code`+`name`，车间/产线/工艺路线只匹配 `name`；§4.1「对主字段（编码 + 名称）做包含匹配」对无编码的资源不成立 | 列入待裁定：是否在 §4.1 增补按资源的匹配字段表 |
+| D5 | 实现待裁定 | 除 `Mes:ProcessStep:NotFound`（工序更新/删除路径实际使用）外，`Material`/`Warehouse`/`Workshop`/`ProductionLine`/`ProcessRoute` 的 `.NotFound` 常量虽已定义并登记到 404 映射，但详情/更新路径实际由 `IRepository.GetAsync` 抛框架 `EntityNotFoundException`，返回 404 却不带对应业务码 | 列入待裁定：是否在应用层统一改为抛业务码 |
+| D6 | 文档缺口 | §4.2 未列各资源 `Sorting` 字段白名单，实现中白名单按资源固定（见 §8.1.1 各行） | 列入待裁定：是否在 §4.2 补白名单表 |
+| D7 | 阶段限定 | `Mes:Warehouse:InUse` 实现只校验「存在下级仓库」与「被物料 `defaultWarehouseId` 引用」；文档原文另含「流水或台账引用」，对应 M4 聚合尚未落地 | 列入待裁定：M4 落地后需回补引用校验与文档表述 |
+| D8 | 已裁定（2026-12-15，已知待补） | `Mes:Material:InUse` 实现只校验「被工艺路线 `productMaterialId` 引用」；本地化文案含「BOM 或工单引用」，BOM(M2)/工单(M3) 引用校验未实现（代码注释已标注后续追加） | 裁定：**不改代码**，在本文档与《需求文档.md》中明示为已知待补项——`Mes:Material:InUse` 当前只覆盖工艺路线引用，BOM(M2)/工单(M3) 落地后回补校验与文案 |
+| D9 | 语义待裁定 | 非法 `Sorting` 抛 `AbpValidationException`，返回 400 但无 `Mes:` 前缀业务码，`message` 为中文提示「不支持的排序字段：{field}。请使用 API规范.md §4.2 中该资源允许的排序字段。」 | 列入待裁定：是否登记专用错误码（如 `Mes:Query:InvalidSorting`） |
+| D10 | 待验证 | 错误消息中的 `{code}`/`{warehouseId}` 占位依赖 `BusinessException.WithData(...)` 与 ABP 本地化格式化的配合，需在 S4 联调中用真实请求核验替换是否生效 | 列入待裁定：联调验证后确认 |
+| D11 | 已裁定（2026-12-15） | 产线删除（#20）与工艺路线删除（#25）原先均不做引用校验（产线不校验工单/报工引用，路线连带删除工序）；需求文档未定义此口径 | 裁定：为 `ProductionLineManager` 与 `ProcessRouteManager` 增加 `EnsureCanBeDeletedAsync`，并在两条删除链路中**真实调用**。M1 阶段两者均无真实可校验引用（工单表属 M3 未落地），方法体内以 `TODO(D11)` 注释标注「待 M3 落地后补工单引用校验」，未编造校验；M3 落地后在方法体内补充引用查询即可，API 契约不变 |
+| D12 | 已裁定（2026-12-15，保持现状） | 车间、产线、工艺路线、工序的写操作统一由单个 `Manage` 权限点覆盖（§6.3 已如此定义，与代码一致），无冲突。D13/D3 收敛后工序写操作沿用 `Mes.ProcessRoutes.Manage`，无独立权限点 | 裁定：**不拆分**，权限点保持现状，仅记录 |
+| D13 | 已裁定（2026-12-15） | 工序曾同时存在「独立资源」与「路线子路径」两套写入口（#27 与 #30、#31 等价），实现上均落到 `IProcessStepAppService` | 裁定：收敛为**唯一入口** `/api/app/process-routes/{id}/steps`（#26/#27）。已删除 `ProcessStepAppService`/`IProcessStepAppService` 及 `Mes.Application/ProcessSteps`、`Mes.Application.Contracts/ProcessSteps` 目录，删除工序独立资源 5 个端点（原 #28–#32）；DTO 因子路径复用而保留，迁至 `Mes.Application.Contracts/ProcessRoutes/ProcessStepDtos.cs`（namespace `Mes.ProcessRoutes`）；工序读写经 `ProcessRouteAppService.GetStepsAsync`/`CreateStepAsync` 落到 `ProcessRoute` 聚合，其接口方法标记 `[RemoteService(IsEnabled = false)]` 以避免与显式控制器重复暴露 |
+| D14 | 待验证 | 401/403 统一包装中的 `errors[0].code` 由 ABP 授权模块给出，项目未自定义登记，文档不冻结该值 | 列入待裁定：S4 联调时取值并补录 |
+| D15 | 已裁定（2026-12-15） | 《需求文档.md》§10.3-2 原要求「为同一路线追加工序时，`sequenceNo` 与已有工序重复返回业务错误」，但原实现中新增工序（`POST /api/app/process-routes/{id}/steps`、原 `POST /api/app/process-steps`）的 `SequenceNo` 传值被忽略，一律由服务端取当前最大序号 +1 生成，追加时不存在重复可能；`Mes:ProcessStep:SequenceDuplicated` 仅在**更新**工序改号时触发 | 裁定：按需求 §10.3-2 执行——新增工序接受客户端 `sequenceNo`，**未传时**才取当前最大序号 +1（空路线从 1 开始）；传值重复抛 `Mes:ProcessStep:SequenceDuplicated`（400，`.WithData("sequenceNo", …)`）。§8.1.1 #27 与 §8.1.2 已按此更新 |
+
+### 8.2 M2 BOM `/api/bom`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/bom/bom-headers` | BOM 头列表，支持 `Filter`、`productMaterialId`、`status` |
+| `GET` | `/api/bom/bom-headers/{id}` | BOM 头详情（含明细行） |
+| `POST` | `/api/bom/bom-headers` | 新建 BOM 头（默认 `Draft`） |
+| `PUT` | `/api/bom/bom-headers/{id}` | 修改 BOM 头（仅 `Draft` 可改） |
+| `POST` | `/api/bom/bom-headers/{id}/lines` | 新增明细行 |
+| `DELETE` | `/api/bom/bom-headers/{id}/lines/{lineId}` | 删除明细行 |
+| `POST` | `/api/bom/bom-headers/{id}/submit` | 提交审批：`Draft` → `PendingApproval` |
+| `POST` | `/api/bom/bom-headers/{id}/approve` | 审批通过：`PendingApproval` → `Approved` |
+| `POST` | `/api/bom/bom-headers/{id}/cancel` | 作废：→ `Voided` |
+| `POST` | `/api/bom/bom-headers/{id}/expand` | 多级展开，返回子件汇总用量 |
+
+**BOM 多级展开**（需求文档 §11.1 的实现对外暴露）：
+
+```
+POST /api/bom/bom-headers/{id}/expand
+{
+  "maxLevel": 10,
+  "includeLossRate": true
+}
+```
+
+响应中 `data.items` 为按物料聚合的用量清单，同一子件跨分支出现时**用量求和**而非取最大值：
+
+```json
+{
+  "success": true,
+  "data": {
+    "rootMaterialId": "b1d4e7a2-6f3c-4a89-8e21-7c0d9b2a4f13",
+    "rootMaterialName": "成品控制器",
+    "items": [
+      { "materialId": "a1b2c3d4-0001-4000-8000-000000000001", "materialCode": "SA-FC-001", "materialName": "外壳组件", "level": 1, "totalUsage": 1.0000 },
+      { "materialId": "a1b2c3d4-0002-4000-8000-000000000002", "materialCode": "SA-MT-001", "materialName": "电机总成", "level": 1, "totalUsage": 2.0000 },
+      { "materialId": "a1b2c3d4-0003-4000-8000-000000000003", "materialCode": "RM-SC-M8", "materialName": "螺丝 M8×20", "level": 2, "totalUsage": 8.0000 }
+    ],
+    "maxLevelReached": 2
+  },
+  "errors": []
+}
+```
+
+- `totalUsage` 已按 `lossRate` 折算（`includeLossRate=true` 时）。
+- 检测到环形引用立即中断并返回 `400 Mes:Bom:CircularReference`，`message` 中列出环路路径。
+
+### 8.3 M3 生产工单 `/api/workorder`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/workorder/work-orders` | 工单列表，支持 `Filter`、`status`、`lineId`、日期区间 `plannedStartDateFrom/To` |
+| `GET` | `/api/workorder/work-orders/{id}` | 工单详情 |
+| `POST` | `/api/workorder/work-orders` | 创建工单，自动按 BOM 展开生成领料明细 |
+| `GET` | `/api/workorder/work-orders/{id}/materials` | 领料明细（`requiredQty` / `issuedQty` / `remainingQty`） |
+| `POST` | `/api/workorder/work-orders/{id}/release` | 下达：`Created` → `Released` |
+| `POST` | `/api/workorder/work-orders/{id}/issue` | 领料确认：累加 `issuedQty` 并扣减库存 |
+| `POST` | `/api/workorder/work-orders/{id}/report` | 报工：录入工时与产出 |
+| `POST` | `/api/workorder/work-orders/{id}/complete` | 完工入库：`InProgress` → `Completed` |
+| `POST` | `/api/workorder/work-orders/{id}/close` | 归档：`Completed` → `Closed` |
+| `POST` | `/api/workorder/work-orders/{id}/cancel` | 作废：`Created`/`Released` → `Cancelled` |
+
+创建工单：
+
+```json
+POST /api/workorder/work-orders
+{
+  "productMaterialId": "b1d4e7a2-6f3c-4a89-8e21-7c0d9b2a4f13",
+  "plannedQty": 100,
+  "plannedStartDate": "2026-12-15T00:00:00Z",
+  "plannedEndDate": "2026-12-20T00:00:00Z",
+  "assignedLineId": "c9e8d7f6-1111-4222-8333-444455556666"
+}
+```
+
+响应中 `orderNo` 由单据编号规则生成（`WO` + `yyyyMMdd` + 5 位流水，需求文档 §6.1），`status` 为 `Created`，同时返回展开后的领料明细条数。
+
+领料确认（可能触发库存并发冲突）：
+
+```json
+POST /api/workorder/work-orders/{id}/issue
+{
+  "items": [
+    { "materialId": "a1b2c3d4-0001-4000-8000-000000000001", "issuedQty": 100.0000 }
+  ]
+}
+```
+
+- 库存不足 → `409 Mes:Inventory:InsufficientStock`
+- 乐观锁版本冲突 → `409 Mes:Inventory:ConcurrencyConflict`，`message` 提示「库存已被其他操作修改，请刷新后重试」
+
+报工：
+
+```json
+POST /api/workorder/work-orders/{id}/report
+{
+  "stepId": null,
+  "actualHours": 36.5,
+  "actualOutput": 98,
+  "reportTime": "2026-12-18T10:00:00Z"
+}
+```
+
+`stepId` 为空表示按工单整体报工；传入工序 ID 则为按工序报工（需求文档 §12.2）。首次报工成功后工单自动由 `Released` 进入 `InProgress`。
+
+完工入库：请求体可空，全部校验在后端完成：
+
+| 前置条件 | 不满足时的错误码 |
+|---|---|
+| 所有工序均已报工 | `Mes:WorkOrder:StepNotReported` |
+| 实际产量 ≥ 计划产量 95% | `Mes:WorkOrder:OutputBelowThreshold` |
+| 领料已全部核销或审批豁免 | `Mes:WorkOrder:MaterialNotIssued` |
+
+条件满足后在同一 UoW 事务内完成：冲减在制品 → 生成 `InboundRecord` → 增加 `InventoryLedger`（需求文档 §6.3）。`Completed` 状态的工单不可直接删除，撤销走 `Reversal` 反向记录。
+
+### 8.4 M4 库存 `/api/inventory`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/inventory/inventories` | 库存台账，支持 `materialId`、`warehouseId`、`belowSafetyStock` |
+| `GET` | `/api/inventory/stock-transactions` | 出入库流水，支持 `materialId`、`type`、`referenceDocNo`、时间区间 |
+| `GET` | `/api/inventory/inbound-records` | 入库记录列表 |
+| `GET` | `/api/inventory/outbound-records` | 出库记录列表 |
+| `POST` | `/api/inventory/stock-transactions/adjust` | 盘点调整（生成 `Adjustment` 流水并修正台账） |
+
+查询库存台账：
+
+```
+GET /api/inventory/inventories?materialId=a1b2c3d4-0001-4000-8000-000000000001&Sorting=onHandQty%20asc&SkipCount=0&MaxResultCount=20
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "page": 1,
+    "pageSize": 20,
+    "totalCount": 1,
+    "items": [
+      {
+        "id": "d4c3b2a1-0001-4000-8000-00000000000a",
+        "materialId": "a1b2c3d4-0001-4000-8000-000000000001",
+        "materialCode": "SA-FC-001",
+        "warehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+        "onHandQty": 128.0000,
+        "reservedQty": 100.0000,
+        "availableQty": 28.0000,
+        "lastUpdatedTime": "2026-12-13T08:30:00Z"
+      }
+    ]
+  },
+  "errors": []
+}
+```
+
+> `availableQty` 为派生字段（`onHandQty - reservedQty`），供前端直接展示，不作为独立列持久化。
+
+盘点调整：
+
+```json
+POST /api/inventory/stock-transactions/adjust
+{
+  "materialId": "a1b2c3d4-0001-4000-8000-000000000001",
+  "warehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
+  "countedQty": 125.0000,
+  "reason": "月度盘点差异"
+}
+```
+
+服务端按 `countedQty - onHandQty` 计算差额，写入一条 `TransactionType = Adjustment` 的流水并同步台账；差额为 0 时不产生流水，返回当前台账快照。
+
+---
+
+## 9. 接口设计自检清单
+
+| 检查项 | 要求 |
+|---|---|
+| 路径 | 符合 `/api/{module}/{entities}`，无动词混入资源名 |
+| 分页 | 列表接口必须支持 `SkipCount` / `MaxResultCount` 且上限 100 |
+| 排序 | `Sorting` 字段经白名单校验 |
+| 错误 | 所有业务分支返回已登记的 `Mes:*` 错误码，无裸 `500` |
+| 鉴权 | 写操作标注 `[Authorize]` 且权限点已登记到 `PermissionDefinition` |
+| 文档 | XML 注释齐全，Swagger 分组正确 |
+| 事务 | 跨表写入（领料扣减、完工入库）在单个 UoW 内完成 |
+| 脏数据 | 请求 DTO 与实体解耦，不接收审计字段与 `TenantId` |
+
+---
+
+## 附录：与需求文档的章节对应
+
+| 本文档章节 | 对应需求文档 |
+|---|---|
+| §1.1 基础路径 | §2 业务模块范围 |
+| §2 统一响应包装 | §8.1 API 契约规范 |
+| §5.3 错误码 | §5 枚举与权限、§8.1 自定义异常 |
+| §6.4 AntiForgery | §4.2.1 同源部署约束 |
+| §8.2 expand | §11.1 BOM 多级展开算法 |
+| §8.3 工单动作 | §11.2 状态机、§12.1–12.3 工艺联动 |
+| §8.4 库存 | §6.3 完工入库、§11.3 并发扣减 |
+*（内容由AI生成，仅供参考）*

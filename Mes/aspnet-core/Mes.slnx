@@ -1,0 +1,35 @@
+﻿<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mes.Application.Contracts/Mes.Application.Contracts.csproj" />
+    <Project Path="src/Mes.Application/Mes.Application.csproj" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    <Project Path="src/Mes.DbMigrator/Mes.DbMigrator.csproj" />
+    <Project Path="src/Mes.Domain.Shared/Mes.Domain.Shared.csproj" />
+    <Project Path="src/Mes.Domain/Mes.Domain.csproj" />
+    <Project Path="src/Mes.EntityFrameworkCore/Mes.EntityFrameworkCore.csproj" />
+    <Project Path="src/Mes.HttpApi.Client/Mes.HttpApi.Client.csproj" />
+    
+    <Project Path="src/Mes.HttpApi.Host/Mes.HttpApi.Host.csproj" />
+    <Project Path="src/Mes.HttpApi/Mes.HttpApi.csproj" />
+    
+    
+    
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Mes.Application.Tests/Mes.Application.Tests.csproj" />
+    <Project Path="test/Mes.Domain.Tests/Mes.Domain.Tests.csproj" />
+    <Project Path="test/Mes.EntityFrameworkCore.Tests/Mes.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="test/Mes.HttpApi.Client.ConsoleTestApp/Mes.HttpApi.Client.ConsoleTestApp.csproj" />
+    
+    <Project Path="test/Mes.TestBase/Mes.TestBase.csproj" />
+    
+  </Folder>
+</Solution>

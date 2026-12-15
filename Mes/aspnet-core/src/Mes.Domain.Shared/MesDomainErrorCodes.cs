@@ -1,0 +1,153 @@
+﻿namespace Mes;
+
+/// <summary>
+/// 领域层业务错误码常量。
+/// 命名规则遵循 API规范.md §5.3：Mes:{模块}:{场景}，PascalCase。
+/// 每个常量值同时作为本地化资源 Key，资源文件位于
+/// Mes.Domain.Shared/Localization/Mes/{culture}.json，
+/// 因此 BusinessException 直接传入常量即可命中 zh-Hans / en 文案。
+/// </summary>
+public static class MesDomainErrorCodes
+{
+    /// <summary>物料相关错误码（M1 基础数据管理）。</summary>
+    public static class Material
+    {
+        /// <summary>物料编码在租户内已存在（409）。</summary>
+        public const string CodeDuplicated = "Mes:Material:CodeDuplicated";
+
+        /// <summary>物料已被工艺路线、BOM 或工单引用，禁止删除（409）。</summary>
+        public const string InUse = "Mes:Material:InUse";
+
+        /// <summary>物料不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:Material:NotFound";
+
+        /// <summary>物料编码不能为空（400）。</summary>
+        public const string CodeRequired = "Mes:Material:CodeRequired";
+
+        /// <summary>物料编码长度超出上限（400）。</summary>
+        public const string CodeTooLong = "Mes:Material:CodeTooLong";
+
+        /// <summary>物料名称不能为空（400）。</summary>
+        public const string NameRequired = "Mes:Material:NameRequired";
+
+        /// <summary>规格型号长度超出上限（400）。</summary>
+        public const string SpecTooLong = "Mes:Material:SpecTooLong";
+
+        /// <summary>计量单位不能为空（400）。</summary>
+        public const string UnitRequired = "Mes:Material:UnitRequired";
+
+        /// <summary>安全库存量不允许为负数（400）。</summary>
+        public const string SafetyStockNegative = "Mes:Material:SafetyStockNegative";
+
+        /// <summary>指定的默认仓库不存在或已删除（400）。</summary>
+        public const string DefaultWarehouseNotFound = "Mes:Material:DefaultWarehouseNotFound";
+    }
+
+    /// <summary>仓库相关错误码（M1 基础数据管理）。</summary>
+    public static class Warehouse
+    {
+        /// <summary>仓库编码在租户内已存在（409）。</summary>
+        public const string CodeDuplicated = "Mes:Warehouse:CodeDuplicated";
+
+        /// <summary>仓库被物料默认仓库、下级仓库、流水或台账引用，禁止删除（409）。</summary>
+        public const string InUse = "Mes:Warehouse:InUse";
+
+        /// <summary>仓库不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:Warehouse:NotFound";
+
+        /// <summary>仓库编码不能为空（400）。</summary>
+        public const string CodeRequired = "Mes:Warehouse:CodeRequired";
+
+        /// <summary>仓库名称不能为空（400）。</summary>
+        public const string NameRequired = "Mes:Warehouse:NameRequired";
+
+        /// <summary>上级仓库不能指向自身（400）。</summary>
+        public const string ParentSelfReference = "Mes:Warehouse:ParentSelfReference";
+
+        /// <summary>指定的上级仓库不存在或已删除（400）。</summary>
+        public const string ParentNotFound = "Mes:Warehouse:ParentNotFound";
+
+        /// <summary>上级仓库设置会形成父子循环引用（400）。</summary>
+        public const string ParentCircularReference = "Mes:Warehouse:ParentCircularReference";
+    }
+
+    /// <summary>车间相关错误码（M1 基础数据管理）。</summary>
+    public static class Workshop
+    {
+        /// <summary>车间名称在租户内已存在（409）。</summary>
+        public const string NameDuplicated = "Mes:Workshop:NameDuplicated";
+
+        /// <summary>车间不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:Workshop:NotFound";
+
+        /// <summary>车间名称不能为空（400）。</summary>
+        public const string NameRequired = "Mes:Workshop:NameRequired";
+
+        /// <summary>车间下仍存在产线，不能删除（409）。</summary>
+        public const string InUse = "Mes:Workshop:InUse";
+    }
+
+    /// <summary>产线相关错误码（M1 基础数据管理）。</summary>
+    public static class ProductionLine
+    {
+        /// <summary>产线名称在所属车间内已存在（409）。</summary>
+        public const string NameDuplicated = "Mes:ProductionLine:NameDuplicated";
+
+        /// <summary>产线名称不能为空（400）。</summary>
+        public const string NameRequired = "Mes:ProductionLine:NameRequired";
+
+        /// <summary>产线必须归属车间（400）。</summary>
+        public const string WorkshopRequired = "Mes:ProductionLine:WorkshopRequired";
+
+        /// <summary>产线所属车间不存在或已删除（400）。</summary>
+        public const string WorkshopNotFound = "Mes:ProductionLine:WorkshopNotFound";
+
+        /// <summary>产线不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:ProductionLine:NotFound";
+    }
+
+    /// <summary>工艺路线相关错误码（M1 基础数据管理）。</summary>
+    public static class ProcessRoute
+    {
+        /// <summary>工艺路线必须绑定产品物料（400）。</summary>
+        public const string ProductMaterialRequired = "Mes:ProcessRoute:ProductMaterialRequired";
+
+        /// <summary>工艺路线绑定的产品物料不存在或已删除（400）。</summary>
+        public const string ProductMaterialNotFound = "Mes:ProcessRoute:ProductMaterialNotFound";
+
+        /// <summary>工艺路线名称在租户内已存在（409）。</summary>
+        public const string NameDuplicated = "Mes:ProcessRoute:NameDuplicated";
+
+        /// <summary>工艺路线不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:ProcessRoute:NotFound";
+
+        /// <summary>工艺路线名称不能为空（400）。</summary>
+        public const string NameRequired = "Mes:ProcessRoute:NameRequired";
+    }
+
+    /// <summary>工序相关错误码（M1 基础数据管理）。</summary>
+    public static class ProcessStep
+    {
+        /// <summary>工序序号在路线内已存在（400）。</summary>
+        public const string SequenceDuplicated = "Mes:ProcessStep:SequenceDuplicated";
+
+        /// <summary>工序序号必须为正整数（400）。</summary>
+        public const string SequenceInvalid = "Mes:ProcessStep:SequenceInvalid";
+
+        /// <summary>工序名称不能为空（400）。</summary>
+        public const string StepNameRequired = "Mes:ProcessStep:StepNameRequired";
+
+        /// <summary>标准工时不允许为负数（400）。</summary>
+        public const string StandardHoursNegative = "Mes:ProcessStep:StandardHoursNegative";
+
+        /// <summary>工序不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:ProcessStep:NotFound";
+    }
+
+    /// <summary>BOM 相关错误码（M1-S2 仅落地自引用与环形引用规则，BOM 实体归属 M2）。</summary>
+    public static class Bom
+    {
+        /// <summary>BOM 层级出现自引用或环形引用，如 A→B→A（400）。</summary>
+        public const string CircularReference = "Mes:Bom:CircularReference";
+    }
+}

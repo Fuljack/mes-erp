@@ -1,0 +1,209 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_ed489265f74011f1b4df52540072b1e8
+    ReservedCode1: NhXtD5g0CpkdMLc6JObUCAvwBgfPct3tXCMaCHrPF8x7P9WUoAg02tzulrIT9TpnvGaWyBOFEVFlMJNBDaf5E9FwkP+e6dHF3g3UC1rHsx2fM9/rNGX34tK+J/tQm5akJzy4dujcGsmuPKX39XtO6amqMtV9kcQ/4FvdUWU5NQgiljD/UAalobgybv0=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_ed489265f74011f1b4df52540072b1e8
+    ReservedCode2: NhXtD5g0CpkdMLc6JObUCAvwBgfPct3tXCMaCHrPF8x7P9WUoAg02tzulrIT9TpnvGaWyBOFEVFlMJNBDaf5E9FwkP+e6dHF3g3UC1rHsx2fM9/rNGX34tK+J/tQm5akJzy4dujcGsmuPKX39XtO6amqMtV9kcQ/4FvdUWU5NQgiljD/UAalobgybv0=
+---
+
+# Problem Resolution
+
+## 工时字段精度与工艺路线产品绑定字段缺失
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+
+### 问题描述
+
+进入 M1-S1 数据层前核对文档时发现两处结构性问题：
+
+1. `app_process_steps.standard_hours` 在《数据库设计.md》§4.7 定义为 `numeric(18,4)`，而《模块化开发步骤确认.md》M1-S1 勾选项要求「工时字段 numeric(10,2)」，两者不一致。
+2. `app_process_routes` 表未定义 `product_material_id`，而 M1-S1 勾选项已把「ProcessRoute 已补 product_material_id」列为前置条件；《需求文档.md》§5.2 的 ProcessRoute 字段同样只有 `Id, Name, Description`。
+
+### 错误表现
+
+- 若按 `numeric(18,4)` 建表，S1 的 FluentAPI 勾选项无法通过验收，后续必须改建表迁移。
+- 工艺路线与产品物料无关联列，「按产品取当前工艺路线」这一业务动作在数据库层无法表达，前端下拉选择路线只能靠名称猜测。
+- §2 ERD 中 `app_process_routes` 只有指向 `app_process_steps` 的连线，没有「物料 → 工艺路线」连线，读图无法还原真实关系。
+
+### 问题原因
+
+文档编写早于「工艺路线绑定产品」这一业务结论定型。工时字段沿用了「数量/金额统一 numeric(18,4)」的通用约定，未针对工时量级做特例；工艺路线表在首版设计时按「独立的基础档案」建模，遗漏了与物料的产品维度关联，而后续在开发步骤文档中追加了该要求，但未回头同步数据库设计与需求文档。
+
+### 解决方案
+
+- 《数据库设计.md》§1.3 精度约定：适用范围改为「物料用量、库存数量、单价等常规数值（工序标准工时除外，见工时特例）」，新增「工时特例」行，明确 `standard_hours` 用 `numeric(10,2)`，精确到 0.01 小时。
+- 《数据库设计.md》§4.7：`standard_hours` 类型改为 `numeric(10,2)`，说明补「精度按 §1.3 工时特例取 2 位小数」。
+- 《数据库设计.md》§4.6：新增 `product_material_id uuid NOT NULL`（FK → `app_materials.id`，`ON DELETE RESTRICT`，普通索引 `ix_routes_material`），并补说明段：同一物料允许存在多条路线（试制线与量产线），故不建以该列开头的唯一索引，只建普通索引支撑「按产品查路线」。
+- 《数据库设计.md》§2 ERD：新增 `app_materials ||--o{ app_process_routes : "定义产品工艺路线"` 连线；§2.2 主外键与删除策略表新增 `app_process_routes.product_material_id → app_materials.id`（限制）一行。
+- 《数据库设计.md》§6.2 种子数据：明确工艺路线的 `product_material_id` 绑定物料「成品控制器」，各工序工时保留 2 位小数。
+- 《需求文档.md》§5.2：ProcessRoute 字段补 `ProductMaterialId`；§3.1 工艺路线定义页说明补「一条路线绑定一个产品物料」。
+- 《API规范.md》§8.1：`POST /api/app/process-routes` 说明补「请求体必填 `productMaterialId`」，列表接口补 `productMaterialId` 筛选参数。
+
+### 涉及模块
+
+- M1 基础数据管理（工艺路线、工序）
+- 数据库设计、需求文档、API 规范三份文档
+
+### 最终结果
+
+已解决。三份文档对工时精度与工艺路线产品绑定的口径一致，S1 可按 `numeric(10,2)`、`uuid NOT NULL` 直接建实体与迁移，无需返工。
+
+### 经验总结
+
+- 通用精度约定必须写明例外清单。凡「特殊量级字段」（工时、损耗率、比率）在全局约定里单独成行，否则后续只能靠逐表核对发现冲突。
+- 基础档案表新增关联前，先回填三处：字段表、ERD 连线、删除策略表。只改字段表是冲突复发的常见来源。
+- 开发步骤文档出现「已补 XX 字段」这类勾选项时，视同契约要求，必须回溯校验数据库设计与需求文档，属「先改文档再写代码」的典型触发点。
+
+## 文档间口径不一致（枚举取值、索引标注、索引清单残缺）
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+
+### 问题描述
+
+三处同一事实在不同章节的表述互相矛盾：
+
+1. 《数据库设计.md》§3.4 定义 `MaterialCategory = RawMaterial / SemiFinished / FinishedGood`，而《API规范.md》§8.1 新增物料示例请求体传中文值 `"category": "原材料"`。
+2. 《数据库设计.md》§4.4 `app_workshops.tenant_id` 的索引栏标「—」，但该表唯一索引 `uk_workshops_tenant_name` 含 `tenant_id`，与 §1.5「所有唯一索引必须把 tenant_id 放首位」的约定自相矛盾。
+3. 《数据库设计.md》§5.1 索引清单只列 `ix_materials_name`、`ix_warehouses_parent`、`uk_steps_route_seq` 三处 M1 索引，其余 M1 索引只散落在 §4 各表字段表里。
+
+### 错误表现
+
+- 前端或 Swagger 按示例传中文「原材料」，EF Core 的 `HasConversion<string>()` 会把中文写入 `varchar(16)` 列，与枚举名并存，类别筛选与统计直接失真。
+- `app_workshops.tenant_id` 被读成「无索引」，S1 建表时可能漏记该列在多租户过滤中的索引位置，与 ABP 多租户数据过滤器的预期不符。
+- 按 §5.1 清单建索引会漏掉 `uk_materials_tenant_code`、`ix_materials_category`、`uk_workshops_tenant_name`、`uk_lines_tenant_workshop_name`、`ix_lines_workshop`、`uk_routes_tenant_name`、`ix_routes_material`、`ix_steps_route_seq`，列表查询在 1 万行量级即无法满足 ≤1s 响应约束。
+
+### 问题原因
+
+字典章节（§3.4）、表级数据字典（§4）、汇总章节（§5.1）分三次增量维护，缺少「一处定义、多处引用」的单一事实来源。《API规范.md》示例为便于阅读直接写了中文，未约束为枚举名；§4.4 的索引栏只关注本表独立索引，忽略了复合唯一索引的首列归属；§5.1 汇总时只补了当时新加的索引，历史索引未回填。
+
+### 解决方案
+
+- 《API规范.md》§8.1：示例请求体 `category` 由「原材料」改为 `RawMaterial`；示例引导句补口径说明——枚举字段一律传枚举名，`category` 取 `RawMaterial` / `SemiFinished` / `FinishedGood`，与《数据库设计.md》§3.4 的 `MaterialCategory` 一致，响应同样返回枚举名。
+- 《数据库设计.md》§4.4：`app_workshops.tenant_id` 索引栏由「—」改为「含于唯一索引」。
+- 《数据库设计.md》§5.1：补全 M1 七张表的索引，新增 `ix_materials_category`、`uk_workshops_tenant_name`、`uk_lines_tenant_workshop_name`、`ix_lines_workshop`、`uk_routes_tenant_name`、`ix_routes_material`、`ix_steps_route_seq` 七行，并在节首声明「本清单按模块覆盖 §4 全部字段表，是 S1 建索引的唯一依据」。
+
+### 涉及模块
+
+- M1 基础数据管理（物料、仓库、车间、产线、工艺路线、工序）
+- API 规范、数据库设计两份文档
+
+### 最终结果
+
+已解决。枚举取值、索引标注、索引清单三处口径统一，M1 全部 13 个索引在 §5.1 可一次读全。
+
+### 经验总结
+
+- 枚举对外契约只认枚举名：文档示例、Swagger 样例、前端表单取值三处必须同一套字符串，中文只出现在 UI 展示层与本地化资源里。
+- 复合索引的租户列归属要在字段表里显式写出（「含于唯一索引」），不要留「—」，否则读表人只能反查 §5.1。
+- 汇总类章节（索引清单、错误码表、权限点表）每次新增条目后立即回填，且汇总章节应声明为唯一依据，避免下游按残缺清单施工。
+
+## 契约与权限覆盖缺口（权限点、验收标准、仓库接口）
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+
+### 问题描述
+
+M1 范围内存在三处覆盖缺口：
+
+1. 权限点只有 `Mes.Materials` 系列 4 个，工艺路线、车间、产线均无独立权限点，`Mes.{资源}.{动作}` 的命名规则无法落到这些资源上。
+2. 《需求文档.md》§10 只有 MES 三条必达项与质量门槛，没有 M1 模块级验收标准，S7 演示缺少逐条判定依据。
+3. `app_warehouses` 属 M1 覆盖表，物料还有 `defaultWarehouseId` 外键，但《API规范.md》§8.1 中没有任何仓库接口，仓库数据只能靠种子数据固定。
+
+### 错误表现
+
+- 车间、产线、工艺路线的应用服务无法用 `[Authorize(MesPermissions.X)]` 声明权限，若一律复用 `Mes.Materials`，等于把四类基础数据压成同一权限，答辩证伪时无法说明分层授权。
+- S7 验收只能引用「BOM 可展开」「工单闭环」「库存准确」三条，M1 交付的物料/路线/车间产线能力没有可判定条目，验收结论无法量化。
+- 前端物料表单的「默认仓库」下拉没有数据来源接口；仓库改名或新增只能改数据库，违背「页面驱动」的演示要求。
+- 删除仓库时没有约定错误码，被物料或下级仓库引用时只能抛 500。
+
+### 问题原因
+
+M1 的接口清单与权限点清单是按「先做物料纵向切片」的思路首批产出，其余基础档案被当作只读参照数据，默认「由种子数据初始化、不提供维护入口」，因此既没有写接口也没有权限点；验收标准则集中在最终业务闭环，模块级验收被整体后置，未随模块拆分同步建立。
+
+### 解决方案
+
+- 《API规范.md》§6.3：新增 `Mes.ProcessRoutes` / `Mes.ProcessRoutes.Manage`、`Mes.Workshops` / `Mes.Workshops.Manage`、`Mes.ProductionLines` / `Mes.ProductionLines.Manage`、`Mes.Warehouses` / `Mes.Warehouses.Manage` 共 8 个权限点，总数由 11 个更新为 19 个，并写明 M1 占 12 个、M2 至 M4 共 7 个。
+- 《API规范.md》§8.1：补仓库维护 5 个接口（`GET /api/app/warehouses`、`GET /api/app/warehouses/{id}`、`POST /api/app/warehouses`、`PUT /api/app/warehouses/{id}`、`DELETE /api/app/warehouses/{id}`），接口总数由 11 个更新为 16 个。
+- 《API规范.md》§5.3：错误码模块枚举补 `Warehouse`，新增 `Mes:Warehouse:CodeDuplicated`（编码重复，409）与 `Mes:Warehouse:InUse`（被默认仓库、下级仓库、流水或台账引用，409）。
+- 《需求文档.md》§10：新增 §10.3 M1 基础数据管理验收标准，4 条可判定项（物料新增/编辑/停用全流程、工艺路线绑定产品与工序序号升序及工时 2 位小数、车间产线归属下拉联动、编码重复与删除被引用的错误提示）。
+- 《需求文档.md》§3.1：补「仓库维护页」一行，为仓库 CRUD 接口提供需求来源。
+
+### 涉及模块
+
+- M1 基础数据管理（物料、仓库、工艺路线、车间、产线）
+- API 规范、需求文档两份文档
+- 权限体系（PermissionDefinition）
+
+### 最终结果
+
+已解决。M1 权限点覆盖全部五类基础数据资源，仓库具备完整 CRUD 契约与删除保护错误码，M1 拥有 4 条可逐项打勾的验收标准，S7 演示有直接依据。
+
+### 经验总结
+
+- 基础数据表只要在模块覆盖清单里，就默认需要维护接口与权限点；「由种子数据初始化」必须在文档中明写，否则默认按可维护处理。
+- 权限点与接口清单同源生成：新增一类资源的写接口时，同步补 `Mes.{资源}` 与 `Mes.{资源}.Manage` 两个权限点，并更新总数。
+- 每个模块的验收标准应在该模块开工前就写入需求文档，形态为「可判定条目 + 触发条件 + 期望结果」，不要等 S7 再回溯补写。
+- 删除类接口必须在设计阶段就定义「被引用」错误码，并明确引用来源清单（外键、下级层级、流水），避免实现时才临时决定返回 500 还是静默成功。
+
+## 权限点数量跨文档失同步与工序聚合边界冲突
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S0（上下文装载）
+
+### 问题描述
+
+前一轮把《API规范.md》§6.3 的权限点总数由 11 个修订为 19 个后，其他文档未同步，另有一处领域建模口径需要裁定：
+
+1. 《架构设计.md》§6 横切机制表「权限校验」行、《环境搭建.md》§8.2 排查第 1 条仍写「权限点共 9 个」，与《API规范.md》§6.3 已定的 19 个冲突，且 9 个这个数字在两份文档中都不是既有口径的延续。
+2. 《模块化开发步骤确认.md》M1-S1 第 1 条勾选项写「六张实体类创建完成，继承 `FullAuditedAggregateRoot<Guid>` + `IMultiTenant`」，把 M1 覆盖的六张表默认全部建成聚合根；而《数据库设计.md》§2.2 中 `app_process_steps.route_id → app_process_routes.id` 为级联删除、§4.7 的唯一索引以 `route_id` 为首列，说明工序在生命周期上从属于路线，把它提升为独立聚合根会与级联删除语义矛盾。
+3. 《数据库设计.md》未在任何位置写明工序与路线的聚合边界，读文档无法判断 `ProcessStep` 应当有独立仓储还是作为子实体随聚合根维护。
+
+### 错误表现
+
+- 按《架构设计.md》实现 `PermissionDefinitionProvider`，只会定义 9 个权限点，此后 §8.1 的仓库、工艺路线、车间、产线接口无权限可声明，与《API规范.md》§6.3 的 19 个直接对不上，代码评审时无法判断以哪份文档为准。
+- 403 排查指引写「共 9 个」，运维按此核对 `AbpPermissionGrants` 表会漏掉 M1 新增的四类资源权限，误判为授权未生效。
+- 若按「六张实体类都继承 `FullAuditedAggregateRoot<Guid>`」建实体，`ProcessStep` 会拿到独立仓储与 AppService 的默认路径，工序可脱离路线单独增删改，路线内序号唯一性靠应用层自觉维护，级联删除与聚合一致性双双失守。
+
+### 问题原因
+
+权限点总数的修订只落在《API规范.md》与《需求文档.md》两份「主口径」文档上，其余引用该数字的文档（架构设计、环境搭建）没有被纳入同一次核查范围，数字属于在多个文档中被复述的冗余信息，改动一次即产生多点失同步。聚合边界问题则源于 M1-S1 勾选项按「六张表 = 六个实体类」的建表思路一次性写就，未区分聚合根与聚合内子实体；数据库设计中虽已有级联删除与 `route_id` 首列唯一索引这些事实依据，但缺少一句显式的建模结论，勾选项因此没有被反向校正。
+
+### 解决方案
+
+- 《架构设计.md》§6「权限校验」行：「共 9 个」改为「共 19 个（M1 占 12 个，M2–M4 占 7 个，见《API规范.md》§6.3）」，与 API 规范口径一致。
+- 《环境搭建.md》§8.2 排查第 1 条：同步改为「共 19 个，其中 M1 占 12 个、M2–M4 占 7 个，见《API规范.md》§6.3」。
+- 全库检索「9 个」确认除上述两处外再无权限点数量残留；《环境搭建.md》§3 目录树中的「9 个项目」指解决方案项目数，与权限无关，不改。
+- 《模块化开发步骤确认.md》M1-S1 第 1 条勾选项改写为「五个聚合根（Material、Warehouse、Workshop、ProductionLine、ProcessRoute）继承 `FullAuditedAggregateRoot<Guid>` + `IMultiTenant`；ProcessStep 为 ProcessRoute 聚合内子实体，继承 `Entity<Guid>` + `IMultiTenant`」，勾选框保持未勾选。
+- 《数据库设计.md》§4.7 app_process_steps 字段表后新增「聚合边界说明」：工序为路线聚合内子实体，只能通过路线聚合访问与修改，不提供独立 `IProcessStepRepository`，不单独暴露 AppService 与 API，报工只引用工序 ID。
+- 《数据库设计.md》§2.2 删除策略表 `app_process_steps` 行的删除策略补注「工序为路线聚合内子实体，随路线聚合整体删除」，使级联规则与建模结论互为印证。
+
+### 涉及模块
+
+- 架构设计（横切机制 - 权限校验）
+- 环境搭建（403 故障排查指引）
+- 模块化开发步骤确认（M1-S1 数据层勾选项）
+- 数据库设计（§2.2 删除策略、§4.7 工序表）
+- 权限体系（PermissionDefinition）、领域建模（聚合与聚合根划分）
+
+### 最终结果
+
+已解决。权限点总数在《架构设计.md》《环境搭建.md》《API规范.md》三份文档中统一为 19 个（M1 占 12 个，M2–M4 占 7 个），全库无「9 个权限点」残留；M1-S1 第 1 条勾选项与数据库设计的聚合边界说明相互对应，ProcessStep 明确为 ProcessRoute 聚合内子实体、继承 `Entity<Guid>` + `IMultiTenant`、无独立仓储，M1-S1 起建实体时不会再出现六实体全为聚合根的错误。所有勾选框均保持未勾选状态，文档无新增 emoji。
+
+### 经验总结
+
+- 跨文档复述的同一个数字（权限点总数、接口总数、表数量）必须在改动时做全库检索，不能只改「主口径」文档；本次 9 这个数字就是只改 API 规范后遗留的。
+- 检索数字类残留要用上下文限定（如「9 个」需结合「权限点」判断），避免把「9 个项目」这类无关计数一并改错。
+- 开发步骤勾选项与数据库设计、领域模型必须双向校验：数据库里表现为级联删除 + 外键首列唯一约束的表，大概率是聚合内子实体，不应在勾选项里被写成聚合根。
+- 聚合边界这类建模结论要在数据库设计中显式写一句，不能只靠 ERD 连线或索引结构让读者自行推断；否则实现阶段必然出现「要不要建独立仓储」的反复。
+- 涉及勾选项的修订只改文字、保留 `[ ]` 前缀，勾选动作始终由人完成，AI 不代勾。
+*（内容由AI生成，仅供参考）*
