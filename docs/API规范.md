@@ -42,7 +42,7 @@ AIGC:
 | 主键类型 | `Guid` 字符串（小写带连字符），对应需求文档 §5「所有实体继承 Entity<Guid>」 |
 | 时间格式 | ISO 8601，统一 UTC，如 `2026-12-13T08:30:00Z`；前端按浏览器时区展示 |
 | 数量与金额 | `decimal`，保留 4 位小数，序列化为 JSON 数值类型 |
-| 枚举 | 序列化为**字符串**（如 `"Released"` 而非 `2`），由 `JsonStringEnumConverter` 统一配置 |
+| 枚举 | 序列化为**字符串**（如 `"RawMaterial"` 而非 `0`），由宿主 `Mes.HttpApi.Host` 的 MVC `JsonOptions.JsonSerializerOptions` 中的 `MesStringEnumConverter` 统一配置（`System.Text.Json` 枚举字符串序列化的严格实现，见 §8.1.5-D16）；请求侧同时接受枚举名与**已定义的**整数序号 |
 | 空值 | 未赋值的可选字段返回 `null`，不省略字段名 |
 
 ---
@@ -335,7 +335,7 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 
 > D13/D3 裁定（见 §8.1.5）：工序为工艺路线聚合内的子实体，读写入口统一收敛到 `/api/app/process-routes/{id}/steps`，原「工序独立资源」`/api/app/process-steps` 的 5 个端点（原 #28–#32）已删除，因此总数由 32 降为 27。工序数据只能经工艺路线聚合操作，不再有独立资源路径。
 > 文档原列的 16 个主端点（物料 5、仓库 5、工艺路线 4、车间 1、产线 1）已全部保留在下表；其余端点为 S3 接口层已实现、原文档未列的单条详情与写操作端点，本次按实际代码补齐。
-> 请求体不含审计字段（`creationTime`、`creatorId`、`lastModificationTime` 等由框架填充，客户端传入无效）；枚举字段一律传枚举名（`category` 取 `RawMaterial` / `SemiFinished` / `FinishedGood`，与《数据库设计.md》§3.4 的 `MaterialCategory` 一致），响应同样返回枚举名。
+> 请求体不含审计字段（`creationTime`、`creatorId`、`lastModificationTime` 等由框架填充，客户端传入无效）；枚举字段一律传枚举名（`category` 取 `RawMaterial` / `SemiFinished` / `FinishedGood`，与《数据库设计.md》§3.4 的 `MaterialCategory` 一致），响应同样返回枚举名。D16 裁定后，请求侧同时接受**已定义**的整数序号（`0`/`1`/`2`）以兼容旧调用方，未定义序号（如 `99`）与未知枚举名返回 `400`（见 §8.1.5-D16）。
 
 #### 8.1.1 完整接口契约表
 
@@ -350,7 +350,7 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 |---|---|---|---|---|---|---|---|---|
 | 1 | `GET` | `/api/app/materials` | `Mes.Materials` | `Filter`: string 可选（空）；`category`: enum? 可选；`isActive`: bool? 可选；`Sorting`: string 可选（缺省按 `creationTime` 降序，白名单 `code`/`name`/`spec`/`unit`/`category`/`safetyStockQty`/`isActive`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `MaterialDto[]` | 200 | 非法 `Sorting` 字段 → 400（`AbpValidationException`，见 §8.1.5-D9） |
 | 2 | `GET` | `/api/app/materials/{id}` | `Mes.Materials` | `id`: guid 必填（路径） | 无 | `MaterialDto` | 200 | 资源不存在 → 404（框架 `EntityNotFoundException`，见 §8.1.5-D5） |
-| 3 | `POST` | `/api/app/materials` | `Mes.Materials.Create` | 无 | `code`: string 必填，≤32；`name`: string 必填，≤128；`spec`: string? 可选，≤256；`unit`: string 必填，≤16；`category`: enum? 可选（`RawMaterial`/`SemiFinished`/`FinishedGood`）；`defaultWarehouseId`: guid? 可选；`safetyStockQty`: decimal 可选（默认 0，≥0，精度 18,4）；`isActive`: bool 可选（默认 `true`） | `MaterialDto` | 201 | `Mes:Material:CodeRequired`(400)、`CodeTooLong`(400)、`NameRequired`(400)、`SpecTooLong`(400)、`UnitRequired`(400)、`SafetyStockNegative`(400)、`DefaultWarehouseNotFound`(400)、`CodeDuplicated`(409) |
+| 3 | `POST` | `/api/app/materials` | `Mes.Materials.Create` | 无 | `code`: string 必填，≤32；`name`: string 必填，≤128；`spec`: string? 可选，≤256；`unit`: string 必填，≤16；`category`: enum? 可选（`RawMaterial`/`SemiFinished`/`FinishedGood`，D16 后兼容已定义序号 `0`/`1`/`2`，未定义值 → 400）；`defaultWarehouseId`: guid? 可选；`safetyStockQty`: decimal 可选（默认 0，≥0，精度 18,4）；`isActive`: bool 可选（默认 `true`） | `MaterialDto` | 201 | `Mes:Material:CodeRequired`(400)、`CodeTooLong`(400)、`NameRequired`(400)、`SpecTooLong`(400)、`UnitRequired`(400)、`SafetyStockNegative`(400)、`DefaultWarehouseNotFound`(400)、`CodeDuplicated`(409) |
 | 4 | `PUT` | `/api/app/materials/{id}` | `Mes.Materials.Update` | `id`: guid 必填（路径） | 同 #3（全量覆盖，字段必填性一致） | `MaterialDto` | 200 | 同 #3；另资源不存在 → 404 |
 | 5 | `DELETE` | `/api/app/materials/{id}` | `Mes.Materials.Delete` | `id`: guid 必填（路径） | 无 | 无（`data` 为 `null`） | 204 | `Mes:Material:InUse`(409，当前只校验被工艺路线 `productMaterialId` 引用；BOM(M2)/工单(M3) 引用校验待补，见 §8.1.5-D8)；资源不存在 → 404 |
 | 6 | `GET` | `/api/app/warehouses` | `Mes.Warehouses` | `Filter`: string 可选（匹配 `code`+`name`）；`parentId`: guid? 可选；`isActive`: bool? 可选；`Sorting`: string 可选（缺省 `creationTime` 降序，白名单 `code`/`name`/`location`/`isActive`/`creationTime`）；`SkipCount`: int 可选（默认 0）；`MaxResultCount`: int 可选（默认 10，上限 100） | 无 | 分页对象，`items` 为 `WarehouseDto[]` | 200 | 非法 `Sorting` 字段 → 400 |
@@ -389,7 +389,7 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | `name` | string | 是 | 物料名称，≤128 |
 | `spec` | string? | 否 | 规格型号，≤256 |
 | `unit` | string | 是 | 计量单位，≤16 |
-| `category` | enum? | 否 | `RawMaterial`/`SemiFinished`/`FinishedGood` |
+| `category` | enum? | 否 | `RawMaterial`/`SemiFinished`/`FinishedGood`；响应固定返回枚举名，请求亦可传已定义序号 `0`/`1`/`2`（D16） |
 | `defaultWarehouseId` | guid? | 否 | 默认仓库 |
 | `safetyStockQty` | decimal | 是 | 安全库存，精度 18,4，默认 0 |
 | `isActive` | bool | 是 | 是否启用 |
@@ -555,7 +555,8 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | D13 | 已裁定（2026-12-15） | 工序曾同时存在「独立资源」与「路线子路径」两套写入口（#27 与 #30、#31 等价），实现上均落到 `IProcessStepAppService` | 裁定：收敛为**唯一入口** `/api/app/process-routes/{id}/steps`（#26/#27）。已删除 `ProcessStepAppService`/`IProcessStepAppService` 及 `Mes.Application/ProcessSteps`、`Mes.Application.Contracts/ProcessSteps` 目录，删除工序独立资源 5 个端点（原 #28–#32）；DTO 因子路径复用而保留，迁至 `Mes.Application.Contracts/ProcessRoutes/ProcessStepDtos.cs`（namespace `Mes.ProcessRoutes`）；工序读写经 `ProcessRouteAppService.GetStepsAsync`/`CreateStepAsync` 落到 `ProcessRoute` 聚合，其接口方法标记 `[RemoteService(IsEnabled = false)]` 以避免与显式控制器重复暴露 |
 | D14 | 已裁定（2026-12-15） | 401/403 统一包装中的 `errors[0].code` 由 ABP 授权模块给出，项目未自定义登记 | 实测补录：401 响应体为 `{"success":false,"data":null,"errors":[{"code":null,"message":"未提供有效的访问令牌或令牌已过期，请重新登录获取 Token。","details":null}]}`，`code` 确为 `null`，仅 `message` 有值。裁定：**不新增自定义错误码**，本文档不冻结 401 的 `errors[0].code` 取值，前端按 HTTP 状态码判定 |
 | D15 | 已裁定（2026-12-15） | 《需求文档.md》§10.3-2 原要求「为同一路线追加工序时，`sequenceNo` 与已有工序重复返回业务错误」，但原实现中新增工序（`POST /api/app/process-routes/{id}/steps`、原 `POST /api/app/process-steps`）的 `SequenceNo` 传值被忽略，一律由服务端取当前最大序号 +1 生成，追加时不存在重复可能；`Mes:ProcessStep:SequenceDuplicated` 仅在**更新**工序改号时触发 | 裁定：按需求 §10.3-2 执行——新增工序接受客户端 `sequenceNo`，**未传时**才取当前最大序号 +1（空路线从 1 开始）；传值重复抛 `Mes:ProcessStep:SequenceDuplicated`（400，`.WithData("sequenceNo", …)`）。§8.1.1 #27 与 §8.1.2 已按此更新 |
-| D16 | 实测差异（未修，待裁定） | §8.1 开篇与 §1.2 要求「枚举字段一律传枚举名、响应同样返回枚举名」，但 S4 实测：请求传枚举名（如 `"FinishedGood"`）与传序号（`0`/`2`）均被接受，**响应返回的 `category` 是数字**（实测 `"category": 2`），并非枚举名字符串 | 列入待裁定：本次 S4 未改动序列化配置（改动会变更已冻结契约，需前端同步）。M1-S5 前需裁定是否全局启用 `JsonStringEnumConverter`；若启用，§1.2/§7 与前端解析同步调整；若不启用，则修正本文档「响应返回枚举名」的表述为「响应返回枚举序号」 |
+| D16 | 已裁定（2026-12-16）：字符串枚举 | §8.1 开篇与 §1.2 要求「枚举字段一律传枚举名、响应同样返回枚举名」，但 S4 实测：请求传枚举名（如 `"FinishedGood"`）与传序号（`0`/`2`）均被接受，**响应返回的 `category` 是数字**（实测 `"category": 2`），并非枚举名字符串 | 裁定：**全局启用字符串枚举**，请求侧保持双向兼容。实现：`Mes.HttpApi.Host` 的 `MesHttpApiHostModule.ConfigureJsonEnumSerialization()` 向 MVC `JsonOptions.JsonSerializerOptions.Converters` 注册 `Mes.Json.MesStringEnumConverter`（`src/Mes.HttpApi/Json/MesStringEnumConverter.cs`，`JsonConverterFactory` + 内部泛型转换器），沿用 ABP 既有统一 JSON 配置入口，无分散配置。序列化：枚举字段输出**枚举名**（`category` → `"RawMaterial"`/`"SemiFinished"`/`"FinishedGood"`）；反序列化：接受枚举名（忽略大小写）与**已定义**的整数序号（`0`/`1`/`2`），未定义序号（如 `99`）与未知枚举名抛 `JsonException` → `400`。实测：`GET` 列表/详情 `category` 为字符串；`POST` 传 `"FinishedGood"` 与传 `2` 均 `201` 且响应回显 `FinishedGood`；`PUT` 传字符串 `200`；传 `"NotAValidValue"` 与 `99` 均 `400`。Swagger 中 `Mes.Materials.MaterialCategory` 仍为 `{"type":"string","enum":["RawMaterial","SemiFinished","FinishedGood"]}`，前端解析无需变更。M1 全解决方案仅此 1 个枚举（`src/Mes.Domain.Shared/Materials/MaterialCategory.cs`），无其他枚举受影响。补充：写侧若遇到**库中已存在的未定义枚举值**（历史脏数据），为不影响读取会回退为数字文本输出，属兜底行为，正常路径不会出现 |
+| D17 | 实测差异（新发现，待裁定） | D16 实测顺带发现：请求体**模型绑定/校验失败**（如枚举取值非法、字段缺失）返回 `400` 时，响应体为 ABP 默认 `RemoteServiceErrorResponse` 结构 `{"error":{"code":null,"message":"Your request is not valid!","details":null,"validationErrors":[{"message":"…","members":["category"]}]}}`，**未经 §2 的统一包装**（无 `success`/`data`/`errors`），与 §8.1.4 已收敛的 400/401/403 包装不一致 | 列入待裁定：是否在 `MesResponseWrapperFilter` 之外补一处「模型校验失败」响应体重写（或调整 MVC `ApiBehaviorOptions.InvalidModelStateResponseFactory`），使 `400` 也收敛为 `{success,data,errors}`。当前前端需按「`error.validationErrors`」取值，暂不冻结该结构 |
 
 ### 8.2 M2 BOM `/api/bom`
 

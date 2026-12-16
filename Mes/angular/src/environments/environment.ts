@@ -10,7 +10,7 @@ export const environment = {
     logoUrl: '',
   },
   oAuthConfig: {
-    issuer: 'https://localhost:44365/',
+    issuer: 'https://localhost:44334/',
     redirectUri: baseUrl,
     clientId: 'Mes_App',
     responseType: 'code',
@@ -19,7 +19,8 @@ export const environment = {
   },
   apis: {
     default: {
-      url: 'https://localhost:44365',
+      // 经 dev server 代理（proxy.conf.json 将 /api 转发到 https://localhost:44334）
+      url: baseUrl,
       rootNamespace: 'Mes',
     },
   },

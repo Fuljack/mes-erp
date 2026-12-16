@@ -26,8 +26,24 @@ public class MesResponseWrapperFilter : IAsyncResultFilter
     private const int DefaultPageSize = 10;
     private const int MaxPageSize = 100;
 
+    /// <summary>
+    /// ABP 框架自身的元数据端点必须保持裸格式：@abp/ng.core 的 ConfigStateService
+    /// 直接把 /api/abp/application-configuration 的响应当作 state 全量使用，
+    /// 一旦被包装成 {success,data,errors}，state.localization 变为 undefined 导致前端引导失败。
+    /// </summary>
+    private static readonly string[] ExcludedPathPrefixes =
+    {
+        "/api/abp"
+    };
+
     public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
     {
+        if (IsExcludedPath(context.HttpContext.Request.Path))
+        {
+            await next();
+            return;
+        }
+
         if (context.Result is ObjectResult objectResult && objectResult.Value != null)
         {
             var value = objectResult.Value;
@@ -147,6 +163,26 @@ public class MesResponseWrapperFilter : IAsyncResultFilter
     private static int? ParseInt(string? raw)
     {
         return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+    }
+
+    private static bool IsExcludedPath(PathString path)
+    {
+        var value = path.Value;
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        foreach (var prefix in ExcludedPathPrefixes)
+        {
+            if (value.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+                value.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsAlreadyWrapped(object value)

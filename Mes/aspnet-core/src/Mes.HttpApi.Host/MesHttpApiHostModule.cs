@@ -79,6 +79,7 @@ public class MesHttpApiHostModule : AbpModule
         ConfigureBundles();
         ConfigureUrls(configuration);
         ConfigureConventionalControllers();
+        ConfigureJsonEnumSerialization();
         ConfigureResponseWrapper(context);
         ConfigureExceptionStatusCodeMapping();
         ConfigureVirtualFileSystem(context);
@@ -228,6 +229,29 @@ public class MesHttpApiHostModule : AbpModule
                     // API规范.md §1.1 / §8.1：实体段统一为小写连字符复数（/api/app/materials、/api/app/process-routes）。
                     setting.UrlControllerNameNormalizer = MesUrlControllerNameNormalizer.Normalize;
                 });
+        });
+    }
+
+    /// <summary>
+    /// API规范.md §8.1 D16：API 枚举统一序列化为名称字符串。
+    /// 配置到 MVC JsonOptions 的 JsonSerializerOptions，是宿主内唯一的 JSON 配置入口：
+    /// 输出侧（响应体）返回枚举名，如 category 返回 "RawMaterial" 而非 0；
+    /// 输入侧（请求体）由 <see cref="Mes.Json.MesStringEnumConverter"/> 同时接受枚举名与已定义的整数序号，
+    /// 未定义值（如 99）直接拒绝为 400，保持向后兼容的同时不放过非法值。
+    /// Swagger 生成的枚举 schema 也会随之显示名称列表。
+    /// </summary>
+    private void ConfigureJsonEnumSerialization()
+    {
+        Configure<JsonOptions>(options =>
+        {
+            var serializerOptions = options.JsonSerializerOptions;
+
+            if (serializerOptions.Converters.Any(converter => converter is Mes.Json.MesStringEnumConverter))
+            {
+                return;
+            }
+
+            serializerOptions.Converters.Add(new Mes.Json.MesStringEnumConverter());
         });
     }
 
