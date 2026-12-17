@@ -28,11 +28,8 @@ public class ProcessRouteConfiguration : IEntityTypeConfiguration<ProcessRoute>
         b.Property(x => x.DeletionTime).HasColumnType("timestamptz");
         b.Property(x => x.IsDeleted).HasDefaultValue(false);
 
-        // 路线名称租户内唯一
-        b.HasIndex(x => new { x.TenantId, x.Name })
-            .IsUnique()
-            .HasDatabaseName("uk_routes_tenant_name")
-            .HasFilter("is_deleted = false");
+        // 路线名称租户内唯一：uk_routes_tenant_name 由迁移 AddTenantNullSafeUniqueIndexes
+        // 以 COALESCE 表达式手工创建，原因同 app_materials。
 
         // 按产品查路线；同一物料允许多条路线，故不建以该列开头的唯一索引
         b.HasIndex(x => x.ProductMaterialId).HasDatabaseName("ix_routes_material");

@@ -25,10 +25,7 @@ public class WorkshopConfiguration : IEntityTypeConfiguration<Workshop>
         b.Property(x => x.DeletionTime).HasColumnType("timestamptz");
         b.Property(x => x.IsDeleted).HasDefaultValue(false);
 
-        // 车间名称租户内唯一
-        b.HasIndex(x => new { x.TenantId, x.Name })
-            .IsUnique()
-            .HasDatabaseName("uk_workshops_tenant_name")
-            .HasFilter("is_deleted = false");
+        // 车间名称租户内唯一：uk_workshops_tenant_name 由迁移 AddTenantNullSafeUniqueIndexes
+        // 以 COALESCE 表达式手工创建，原因同 app_materials。
     }
 }

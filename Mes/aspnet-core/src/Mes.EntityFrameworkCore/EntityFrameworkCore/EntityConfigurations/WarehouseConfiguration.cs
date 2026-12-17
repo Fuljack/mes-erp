@@ -28,10 +28,8 @@ public class WarehouseConfiguration : IEntityTypeConfiguration<Warehouse>
         b.Property(x => x.DeletionTime).HasColumnType("timestamptz");
         b.Property(x => x.IsDeleted).HasDefaultValue(false);
 
-        b.HasIndex(x => new { x.TenantId, x.Code })
-            .IsUnique()
-            .HasDatabaseName("uk_warehouses_tenant_code")
-            .HasFilter("is_deleted = false");
+        // uk_warehouses_tenant_code 由迁移 AddTenantNullSafeUniqueIndexes 以 COALESCE 表达式手工创建，
+        // 原因同 app_materials：普通唯一索引不约束 NULL 租户。
 
         b.HasIndex(x => x.ParentId).HasDatabaseName("ix_warehouses_parent");
 

@@ -31,11 +31,10 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
         b.Property(x => x.ExtProperties).HasColumnType("jsonb");
         ApplyAuditColumnTypes(b);
 
-        // uk_materials_tenant_code：tenant_id 置于首位；软删除记录不占用唯一性
-        b.HasIndex(x => new { x.TenantId, x.Code })
-            .IsUnique()
-            .HasDatabaseName("uk_materials_tenant_code")
-            .HasFilter("is_deleted = false");
+        // uk_materials_tenant_code：tenant_id 置于首位；软删除记录不占用唯一性。
+        // 该索引由迁移 AddTenantNullSafeUniqueIndexes 以 COALESCE 表达式手工创建：
+        // PostgreSQL 中普通唯一索引不约束 NULL，宿主租户(tenant_id 为 NULL)下会出现重复编码。
+        // EF 无法表达表达式索引，故此处不再声明，避免模型快照与实际库结构冲突。
 
         b.HasIndex(x => new { x.TenantId, x.Name }).HasDatabaseName("ix_materials_name");
         b.HasIndex(x => x.Category).HasDatabaseName("ix_materials_category");

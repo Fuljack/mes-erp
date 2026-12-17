@@ -135,11 +135,6 @@ namespace Mes.Migrations
 
                     b.HasIndex("DefaultWarehouseId");
 
-                    b.HasIndex("TenantId", "Code")
-                        .IsUnique()
-                        .HasDatabaseName("uk_materials_tenant_code")
-                        .HasFilter("is_deleted = false");
-
                     b.HasIndex("TenantId", "IsActive")
                         .HasDatabaseName("ix_materials_active");
 
@@ -223,11 +218,6 @@ namespace Mes.Migrations
 
                     b.HasIndex("ProductMaterialId")
                         .HasDatabaseName("ix_routes_material");
-
-                    b.HasIndex("TenantId", "Name")
-                        .IsUnique()
-                        .HasDatabaseName("uk_routes_tenant_name")
-                        .HasFilter("is_deleted = false");
 
                     b.ToTable("app_process_routes", (string)null);
                 });
@@ -376,11 +366,6 @@ namespace Mes.Migrations
                     b.HasIndex("WorkshopId")
                         .HasDatabaseName("ix_lines_workshop");
 
-                    b.HasIndex("TenantId", "WorkshopId", "Name")
-                        .IsUnique()
-                        .HasDatabaseName("uk_lines_tenant_workshop_name")
-                        .HasFilter("is_deleted = false");
-
                     b.ToTable("app_production_lines", (string)null);
                 });
 
@@ -471,11 +456,6 @@ namespace Mes.Migrations
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_warehouses_parent");
 
-                    b.HasIndex("TenantId", "Code")
-                        .IsUnique()
-                        .HasDatabaseName("uk_warehouses_tenant_code")
-                        .HasFilter("is_deleted = false");
-
                     b.ToTable("app_warehouses", (string)null);
                 });
 
@@ -546,11 +526,6 @@ namespace Mes.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_app_workshops");
-
-                    b.HasIndex("TenantId", "Name")
-                        .IsUnique()
-                        .HasDatabaseName("uk_workshops_tenant_name")
-                        .HasFilter("is_deleted = false");
 
                     b.ToTable("app_workshops", (string)null);
                 });

@@ -27,11 +27,8 @@ public class ProductionLineConfiguration : IEntityTypeConfiguration<ProductionLi
         b.Property(x => x.DeletionTime).HasColumnType("timestamptz");
         b.Property(x => x.IsDeleted).HasDefaultValue(false);
 
-        // 同租户、同车间下产线名称唯一
-        b.HasIndex(x => new { x.TenantId, x.WorkshopId, x.Name })
-            .IsUnique()
-            .HasDatabaseName("uk_lines_tenant_workshop_name")
-            .HasFilter("is_deleted = false");
+        // 同租户、同车间下产线名称唯一：uk_lines_tenant_workshop_name 由迁移
+        // AddTenantNullSafeUniqueIndexes 以 COALESCE 表达式手工创建，原因同 app_materials。
 
         b.HasIndex(x => x.WorkshopId).HasDatabaseName("ix_lines_workshop");
 
