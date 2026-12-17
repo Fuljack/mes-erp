@@ -8,6 +8,7 @@ using Mes.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 
 namespace Mes.ProcessRoutes;
@@ -122,7 +123,8 @@ public class ProcessRouteAppService : MesAppService, IProcessRouteAppService
     [RemoteService(IsEnabled = false)]
     public async Task<ListResultDto<ProcessStepDto>> GetStepsAsync(Guid id)
     {
-        var route = await _processRouteRepository.GetAsync(id, includeDetails: true);
+        // 工序是聚合内子实体，必须显式 WithDetails 加载，否则集合恒为空
+        var route = await GetRouteWithStepsAsync(id);
 
         var steps = route.GetOrderedSteps();
 
@@ -139,7 +141,7 @@ public class ProcessRouteAppService : MesAppService, IProcessRouteAppService
     [RemoteService(IsEnabled = false)]
     public async Task<ProcessStepDto> CreateStepAsync(Guid id, CreateUpdateProcessStepDto input)
     {
-        var route = await _processRouteRepository.GetAsync(id, includeDetails: true);
+        var route = await GetRouteWithStepsAsync(id);
 
         // D15：客户端传入的 sequenceNo 优先；未传时由 GetNextSequenceNo 取当前最大序号 +1；
         // 与既有工序序号冲突时由聚合 EnsureSequenceNoUnique 抛 Mes:ProcessStep:SequenceDuplicated。
@@ -148,6 +150,18 @@ public class ProcessRouteAppService : MesAppService, IProcessRouteAppService
         await _processRouteRepository.UpdateAsync(route);
 
         return _mappers.MapToProcessStepDto(step);
+    }
+
+    /// <summary>
+    /// 加载工艺路线聚合并一并加载聚合内工序集合。
+    /// 默认仓储不会自动加载子集合，缺少此加载会导致工序列表恒为空、序号唯一校验失效。
+    /// </summary>
+    private async Task<ProcessRoute> GetRouteWithStepsAsync(Guid id)
+    {
+        var query = await _processRouteRepository.WithDetailsAsync(x => x.Steps);
+
+        return await AsyncExecuter.FirstOrDefaultAsync(query, x => x.Id == id)
+               ?? throw new EntityNotFoundException(typeof(ProcessRoute), id);
     }
 
     private static IOrderedQueryable<ProcessRoute> Sort(IQueryable<ProcessRoute> query, string? sorting)

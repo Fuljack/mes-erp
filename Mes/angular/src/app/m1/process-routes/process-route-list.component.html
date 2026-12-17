@@ -1,0 +1,234 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+      <h5 class="mb-0">工艺路线定义</h5>
+      <small class="text-muted">M1 基础数据 · /api/app/process-routes（含 /&#123;id&#125;/steps）</small>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">新增工艺路线</button>
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (notice) {
+      <div class="alert alert-success d-flex justify-content-between align-items-center py-2">
+        <span>{{ notice }}</span>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="notice = null">关闭</button>
+      </div>
+    }
+
+    @if (error) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start py-2">
+        <div>
+          <div class="fw-semibold">操作失败 · {{ errorLabel(error) }}</div>
+          <div>{{ error.message }}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="error = null">关闭</button>
+      </div>
+    }
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-4">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="按路线名称搜索"
+          [ngModel]="filterText"
+          (ngModelChange)="onFilterInput($event)"
+        />
+      </div>
+      <div class="col-12 col-md-4">
+        <select class="form-select" [ngModel]="materialFilter" (ngModelChange)="onMaterialFilterChange($event)">
+          <option value="">全部产品物料</option>
+          @for (material of materialOptions; track material.id) {
+            <option [value]="material.id">{{ material.code }} · {{ material.name }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    @if (formOpen) {
+      <div class="card mb-3 border-primary">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">{{ formMode === 'create' ? '新增工艺路线' : '编辑工艺路线' }}</span>
+          <button type="button" class="btn btn-sm btn-link p-0" (click)="cancelForm()">收起</button>
+        </div>
+        <div class="card-body">
+          @if (formError) {
+            <div class="alert alert-danger py-2">
+              <div class="fw-semibold">提交失败 · {{ errorLabel(formError) }}</div>
+              <div>{{ formError.message }}</div>
+            </div>
+          }
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">产品物料 <span class="text-danger">*</span></label>
+              <select class="form-select" [(ngModel)]="form.productMaterialId">
+                <option [ngValue]="null">请选择物料</option>
+                @for (material of materialOptions; track material.id) {
+                  <option [ngValue]="material.id">{{ material.code }} · {{ material.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">路线名称 <span class="text-danger">*</span></label>
+              <input class="form-control" maxlength="128" [(ngModel)]="form.name" />
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">说明</label>
+              <input class="form-control" maxlength="512" [(ngModel)]="form.description" />
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="saving" (click)="save()">
+              {{ saving ? '提交中…' : '保存' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">取消</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th role="button" (click)="toggleSort('name')">路线名称 {{ sortIndicator('name') }}</th>
+            <th role="button" (click)="toggleSort('productMaterialId')">产品物料 {{ sortIndicator('productMaterialId') }}</th>
+            <th>说明</th>
+            <th role="button" (click)="toggleSort('creationTime')">创建时间 {{ sortIndicator('creationTime') }}</th>
+            <th class="text-end">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading) {
+            <tr>
+              <td colspan="5" class="text-center text-muted py-4">加载中…</td>
+            </tr>
+          } @else if (!items.length) {
+            <tr>
+              <td colspan="5" class="text-center text-muted py-4">暂无数据</td>
+            </tr>
+          } @else {
+            @for (item of items; track item.id) {
+              <tr>
+                <td class="fw-semibold">{{ item.name }}</td>
+                <td>{{ materialLabel(item.productMaterialId) }}</td>
+                <td>{{ item.description || '—' }}</td>
+                <td>{{ item.creationTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <td class="text-end">
+                  <div class="d-flex gap-1 justify-content-end">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleSteps(item)">
+                      {{ expandedRouteId === item.id ? '收起工序' : '工序' }}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="openEdit(item)">编辑</button>
+                    @if (confirmDeleteId === item.id) {
+                      <button type="button" class="btn btn-sm btn-danger" [disabled]="deleting" (click)="confirmDelete(item)">
+                        {{ deleting ? '删除中…' : '确认删除' }}
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDelete()">取消</button>
+                    } @else {
+                      <button type="button" class="btn btn-sm btn-outline-danger" (click)="askDelete(item)">删除</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+              @if (expandedRouteId === item.id) {
+                <tr>
+                  <td colspan="5" class="bg-light">
+                    <div class="p-2">
+                      <div class="fw-semibold mb-2">工序子表 · {{ item.name }}</div>
+
+                      @if (stepsError) {
+                        <div class="alert alert-danger py-2 mb-2">
+                          <div class="fw-semibold">工序加载失败 · {{ errorLabel(stepsError) }}</div>
+                          <div>{{ stepsError.message }}</div>
+                        </div>
+                      }
+
+                      <table class="table table-sm align-middle mb-2">
+                        <thead>
+                          <tr>
+                            <th style="width: 90px">序号</th>
+                            <th>工序名称</th>
+                            <th style="width: 140px">标准工时（小时）</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @if (stepsLoading) {
+                            <tr>
+                              <td colspan="3" class="text-center text-muted py-3">加载中…</td>
+                            </tr>
+                          } @else if (!steps.length) {
+                            <tr>
+                              <td colspan="3" class="text-center text-muted py-3">暂无工序，可在下方追加</td>
+                            </tr>
+                          } @else {
+                            @for (step of steps; track step.id) {
+                              <tr>
+                                <td>{{ step.sequenceNo }}</td>
+                                <td>{{ step.stepName }}</td>
+                                <td>{{ step.standardHours === null ? '—' : step.standardHours }}</td>
+                              </tr>
+                            }
+                          }
+                        </tbody>
+                      </table>
+
+                      <div class="row g-2 align-items-end">
+                        <div class="col-6 col-md-2">
+                          <label class="form-label mb-1">序号（留空自动）</label>
+                          <input type="number" class="form-control form-control-sm" min="1" [(ngModel)]="stepForm.sequenceNo" />
+                        </div>
+                        <div class="col-12 col-md-4">
+                          <label class="form-label mb-1">工序名称 <span class="text-danger">*</span></label>
+                          <input class="form-control form-control-sm" maxlength="128" [(ngModel)]="stepForm.stepName" />
+                        </div>
+                        <div class="col-6 col-md-2">
+                          <label class="form-label mb-1">标准工时</label>
+                          <input type="number" class="form-control form-control-sm" min="0" step="0.01" [(ngModel)]="stepForm.standardHours" />
+                        </div>
+                        <div class="col-12 col-md-2">
+                          <button type="button" class="btn btn-primary btn-sm w-100" [disabled]="stepSaving" (click)="addStep()">
+                            {{ stepSaving ? '提交中…' : '追加工序' }}
+                          </button>
+                        </div>
+                      </div>
+
+                      @if (stepFormError) {
+                        <div class="alert alert-danger py-2 mt-2 mb-0">
+                          <div class="fw-semibold">追加工序失败 · {{ errorLabel(stepFormError) }}</div>
+                          <div>{{ stepFormError.message }}</div>
+                        </div>
+                      }
+
+                      <small class="text-muted d-block mt-2">
+                        冻结契约仅提供「查询工序」与「追加工序」两个端点，工序修改 / 删除端点未在 §8.1.1 冻结范围内。
+                      </small>
+                    </div>
+                  </td>
+                </tr>
+              }
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3">
+      <small class="text-muted">
+        共 {{ totalCount }} 条，当前 {{ rangeStart }}–{{ rangeEnd }} 条 · 第 {{ page }} / {{ totalPages }} 页
+      </small>
+      <div class="d-flex gap-2 align-items-center">
+        <select class="form-select form-select-sm" style="width: auto" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+          @for (size of pageSizeOptions; track size) {
+            <option [ngValue]="size">{{ size }} 条/页</option>
+          }
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="page <= 1 || loading" (click)="goToPage(page - 1)">上一页</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="page >= totalPages || loading" (click)="goToPage(page + 1)">下一页</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -15,6 +15,48 @@ function configureRoutes(routesService: RoutesService) {
         order: 1,
         layout: eLayoutType.application,
       },
+      {
+        path: '/m1',
+        name: 'M1 基础数据',
+        iconClass: 'fas fa-database',
+        order: 2,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m1/materials',
+        name: '物料主数据',
+        parentName: 'M1 基础数据',
+        order: 1,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m1/warehouses',
+        name: '仓库维护',
+        parentName: 'M1 基础数据',
+        order: 2,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m1/workshops',
+        name: '车间管理',
+        parentName: 'M1 基础数据',
+        order: 3,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m1/production-lines',
+        name: '产线管理',
+        parentName: 'M1 基础数据',
+        order: 4,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m1/process-routes',
+        name: '工艺路线定义',
+        parentName: 'M1 基础数据',
+        order: 5,
+        layout: eLayoutType.application,
+      },
     ]);
   };
 }
