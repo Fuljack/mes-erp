@@ -299,4 +299,160 @@ ABP 模板把 `wwwroot/libs` 定性为构建产物：内容由 `package.json` / 
 - `install-libs` 的唯一输入是 `package.json`，bundle 中出现的每个 `/libs/...` 路径都应能在 `package.json` 找到对应依赖，否则属模板漏声明，需补依赖而非手工塞文件充数。
 - 主题 bundle 配置与 npm 依赖是两套清单，模板升级后极易不同步；升级 ABP 主版本后应把 bundle 引用的路径与 `wwwroot/libs` 目录全量比对一遍。
 - 与 libs 缺失的报错要区分登记：整体缺失报 bundle 找不到全局样式，单包缺失只报单个资源 404，两者的排查入口不同。
+## M1 四个表单页缺必填校验导致「保存无请求也无提示」的假绿
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S6（测试）
+- 日期：2026-12-18
+
+### 问题描述
+
+仓库 / 车间 / 产线 / 工艺路线 4 个列表页的新建表单只有物料页实现了必填校验，其余 4 页点「保存」时既不发 POST 请求，也不显示任何错误提示，用户无法判断是页面失效还是字段未填。
+
+### 错误表现
+
+- 表单留空点保存：Network 面板无 POST 请求，页面无任何标红与提示，弹窗保持打开状态。
+- 排查时容易误判为「前端按钮事件未绑定」或「后端接口未通」，实际请求根本没发出。
+
+### 问题原因
+
+物料页在 `*-list.component.ts` 中用 `fieldErrors: Record<string, string>` + `validateForm()` + `setRequiredField()` 实现字段级校验，`save()` 首行 `if (!this.validateForm()) { this.formError = null; return; }` 直接短路返回；其余 4 页只照抄了 HTML 结构，未同步实现校验方法与短路逻辑，`save()` 直接调用提交，Angular 自带 `required` 又未开启，于是校验与提交同时缺位。
+
+### 解决方案
+
+按物料页同源实现 4 页：`openCreate`/`openEdit` 重置 `fieldErrors`；`save()` 首行短路；`private validateForm()` 逐字段校验；HTML 输入框改 `[class.is-invalid]="fieldErrors['xxx']" [ngModel]="form.xxx" (ngModelChange)="setRequiredField('xxx', $event)"` 并追加 `@if (fieldErrors['xxx']) { <div class="invalid-feedback d-block">…</div> }`。校验字段：仓库 `code`/`name`、车间 `name`、产线 `name`/`workshopId`、工艺路线 `productMaterialId`/`name`；`setRequiredField` 的 `value` 形参声明为 `string | null`（否则 `ngModelChange` 传 null 时编译报错）。
+
+### 涉及模块
+
+- Mes/angular/src/app/m1/warehouses、workshops、production-lines、process-routes（各 `*-list.component.ts` / `.html`）
+
+### 最终结果
+
+已解决。`ng build --configuration development` 2026-12-18 通过；浏览器实测 4 页 POST 请求数均为 0、字段级 `.is-invalid` 标红边框 rgb(192,13,73)、提示文案分别为「仓库编码不能为空」「仓库名称不能为空」「车间名称不能为空」「产线名称不能为空」「请选择所属车间」「请选择产品物料」「路线名称不能为空」，无顶部整体错误条，取消后列表无残留。
+
+### 经验总结
+
+- 「点了没反应」先看 Network：无请求即为前端短路/校验缺失，不要先怀疑后端。
+- 同源页面复制时必须连校验逻辑一起带过去；只复制 HTML 是最容易漏掉的半成品状态，且不会报编译错。
+- 遗留隐患：HTML `required` 仍为 `false`、无 `aria-invalid`/`aria-describedby`，Angular 表单状态仍是 `ng-untouched ng-pristine ng-valid`；后续做无障碍或表单状态联调时需补。
+
+## PowerShell 5.1 执行无 BOM 的 UTF-8 脚本导致中文解析失败
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S7（模块验收）
+- 日期：2026-12-18
+
+### 问题描述
+
+新建验收脚本 `scripts/acceptance/m1-s7-acceptance.ps1`（UTF-8 无 BOM，含中文断言名与中文请求体）执行即报语法错误，脚本完全无法运行。
+
+### 错误表现
+
+- `ParseException`：`哈希文本中的键后面缺少"="运算符`、`表达式或语句中包含意外的标记`、`字符串缺少终止符`，报错位置指向中文字符串处。
+- 报错信息里的脚本行内容显示为乱码（如 `缁撹` 这类 GBK 误解码特征）。
+
+### 问题原因
+
+Windows PowerShell 5.1 对无 BOM 的 `.ps1` 默认按系统 ANSI（中文环境为 GBK/936）解码，UTF-8 的多字节中文被拆成非法字节，引号与 `=` 的字节边界被破坏，于是哈希字面量与字符串全部解析失败。同目录的 `scripts/mock/m1-demo-data.ps1` 能运行，是因为它以 UTF-8 **带 BOM** 保存。
+
+### 解决方案
+
+将脚本改写为 UTF-8 with BOM（`utf-8-sig`）保存后重新执行即恢复正常。批量修复用 Python 一次性转码：读 `encoding="utf-8-sig"` 去掉可能残留的 `﻿`，再以 `encoding="utf-8-sig", newline="\r\n"` 写回（避免二次 BOM 造成 `无法将"﻿$ErrorActionPreference=Stop"项识别为 cmdlet`）。
+
+### 涉及模块
+
+- scripts/acceptance/m1-s7-acceptance.ps1
+- scripts/mock/m1-demo-data.ps1（作为正确编码的参照）
+
+### 最终结果
+
+已解决。转码后脚本 14 条断言全部执行，PASS 14 / FAIL 0。
+
+### 经验总结
+
+- 项目内所有 `.ps1` 一律以 UTF-8 **带 BOM** 入库；用工具生成脚本时默认的无 BOM 输出必须转码后再落盘。
+- 见到 `哈希文本中的键后面缺少"="运算符` + 中文乱码双重特征，直接判编码问题，不要去改语法。
+- 转码时先剥掉已有的 `﻿` 再写 `utf-8-sig`，否则会双 BOM，报「无法将 BOM 项识别为 cmdlet」。
+
+## PowerShell 单字母函数名与内置别名冲突
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S7（模块验收）
+- 日期：2026-12-18
+
+### 问题描述
+
+探测脚本内定义了请求封装函数 `function R($m,$path,$body)`，调用 `R 'GET' '/api/app/materials' $null` 时报参数绑定错误，脚本中断。
+
+### 错误表现
+
+- `找不到接受实际参数"/api/app/process-routes?MaxResultCount=1"的位置形式参数。`
+- 函数定义本身语法正确，参数也没写错，纯调用即失败。
+
+### 问题原因
+
+PowerShell 的命令解析优先级是 alias > function，`r` 是内置别名（`Invoke-History`），因此 `R 'GET' ...` 实际调用的是 `Invoke-History`（只接受一个位置参数），自定义函数根本没被调用。脚本内其他以 `Req` 命名的函数不受影响，所以问题只出现在这个探测脚本里。
+
+### 解决方案
+
+把函数名从 `R` 改为 `Req2`（项目主脚本统一用 `Req`），调用处同步改名后正常执行。
+
+### 涉及模块
+
+- scripts/acceptance/probe-s7.ps1（一次性探测脚本，验证后已弃用）
+
+### 最终结果
+
+已解决。改名后请求正常返回 200/409。
+
+### 经验总结
+
+- PowerShell 自定义函数不要用单字母或常见双字母名（`r`、`ls`、`cd`、`sc`、`sl`、`where`、`foreach` 等均为内置别名），一律用 `Req` / `Get-Xxx` 这类无冲突命名。
+- 报「找不到位置形式参数」但签名明显对得上时，先用 `Get-Command <名字>` 看命中的是 alias 还是 function。
+
+## 验收脚本按旧响应结构断言产生假 FAIL
+
+### 涉及阶段
+
+- 模块 M1 / 阶段 S7（模块验收）
+- 日期：2026-12-18
+
+### 问题描述
+
+首跑 `scripts/acceptance/m1-s7-acceptance.ps1` 出现 3 条 FAIL：工序子表回读「工序数=1」、错误码 `code` 为空、中文文案为空；但同样的数据在浏览器页面与接口原始响应里都完全正常。
+
+### 错误表现
+
+- `演示①-6b 工序子表回读3道 → HTTP 200，工序数=1`（实际接口返回 3 条）。
+- `验收②-2 错误码为 Mes:Material:CodeDuplicated → code=`（空值），`验收②-3 中文文案本地化 → message=`（空值），而上一步「HTTP 409」判定是 PASS。
+
+### 问题原因
+
+断言取错了响应层级，属脚本缺陷而非实现缺陷：
+
+- 工序子表 `GET /api/app/process-routes/{id}/steps` 返回 `{"success":true,"data":{"items":[...]}}`，脚本按 `data` 当数组取，`@($obj)` 只会包成一个元素，于是计数恒为 1。
+- 409 业务异常已被统一响应包装过滤器处理，实测结构为 `{"success":false,"data":null,"errors":[{"code":"Mes:Material:CodeDuplicated","message":"物料编码 … 在租户内已存在，请更换后重试。","details":null}]}`；脚本仍按早期 ABP 默认的 `{"error":{"code":…}}` 解析，取到空值。
+
+### 解决方案
+
+脚本改为先按 `errors[0]` 取值，取不到再回退 `error`；工序子表改 `@((J $r.body).data.items)`。修正后重跑 PASS 14 / FAIL 0。同时用一次性探测脚本（Python urllib 直连）打印原始响应体，确认真实层级后再改断言，避免反复盲试。
+
+### 涉及模块
+
+- scripts/acceptance/m1-s7-acceptance.ps1
+- src/Mes.HttpApi/Filters/MesResponseWrapperFilter.cs、src/Mes.HttpApi/Middleware/MesStatusCodeBodyMiddleware.cs（响应结构来源）
+
+### 最终结果
+
+已解决。修正断言后 14 条全绿；确认 409 业务异常已走统一包装（`success`/`errors`），不再是 ABP 默认 `{"error":{...}}` 结构。
+
+### 经验总结
+
+- 断言 FAIL 先分清是「实现缺陷」还是「脚本取错层级」：同时打印原始响应体再下结论，不要凭历史记忆里的结构断言。
+- 响应包装迭代过（过滤器 / 状态码中间件）后，所有历史断言脚本都要按新结构回归一遍；`errors[]` 与 `error{}` 两种结构建议写成兼容分支。
+- 子列表类接口统一返回 `data.items`，断言一律走 `.data.items`，避免 `data` 与 `data.items` 混用。
+
 *（内容由AI生成，仅供参考）*
