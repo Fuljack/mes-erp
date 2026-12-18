@@ -557,26 +557,28 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | D15 | 已裁定（2026-12-15） | 《需求文档.md》§10.3-2 原要求「为同一路线追加工序时，`sequenceNo` 与已有工序重复返回业务错误」，但原实现中新增工序（`POST /api/app/process-routes/{id}/steps`、原 `POST /api/app/process-steps`）的 `SequenceNo` 传值被忽略，一律由服务端取当前最大序号 +1 生成，追加时不存在重复可能；`Mes:ProcessStep:SequenceDuplicated` 仅在**更新**工序改号时触发 | 裁定：按需求 §10.3-2 执行——新增工序接受客户端 `sequenceNo`，**未传时**才取当前最大序号 +1（空路线从 1 开始）；传值重复抛 `Mes:ProcessStep:SequenceDuplicated`（400，`.WithData("sequenceNo", …)`）。§8.1.1 #27 与 §8.1.2 已按此更新 |
 | D16 | 已裁定（2026-12-16）：字符串枚举 | §8.1 开篇与 §1.2 要求「枚举字段一律传枚举名、响应同样返回枚举名」，但 S4 实测：请求传枚举名（如 `"FinishedGood"`）与传序号（`0`/`2`）均被接受，**响应返回的 `category` 是数字**（实测 `"category": 2`），并非枚举名字符串 | 裁定：**全局启用字符串枚举**，请求侧保持双向兼容。实现：`Mes.HttpApi.Host` 的 `MesHttpApiHostModule.ConfigureJsonEnumSerialization()` 向 MVC `JsonOptions.JsonSerializerOptions.Converters` 注册 `Mes.Json.MesStringEnumConverter`（`src/Mes.HttpApi/Json/MesStringEnumConverter.cs`，`JsonConverterFactory` + 内部泛型转换器），沿用 ABP 既有统一 JSON 配置入口，无分散配置。序列化：枚举字段输出**枚举名**（`category` → `"RawMaterial"`/`"SemiFinished"`/`"FinishedGood"`）；反序列化：接受枚举名（忽略大小写）与**已定义**的整数序号（`0`/`1`/`2`），未定义序号（如 `99`）与未知枚举名抛 `JsonException` → `400`。实测：`GET` 列表/详情 `category` 为字符串；`POST` 传 `"FinishedGood"` 与传 `2` 均 `201` 且响应回显 `FinishedGood`；`PUT` 传字符串 `200`；传 `"NotAValidValue"` 与 `99` 均 `400`。Swagger 中 `Mes.Materials.MaterialCategory` 仍为 `{"type":"string","enum":["RawMaterial","SemiFinished","FinishedGood"]}`，前端解析无需变更。M1 全解决方案仅此 1 个枚举（`src/Mes.Domain.Shared/Materials/MaterialCategory.cs`），无其他枚举受影响。补充：写侧若遇到**库中已存在的未定义枚举值**（历史脏数据），为不影响读取会回退为数字文本输出，属兜底行为，正常路径不会出现 |
 | D17 | 实测差异（新发现，待裁定） | D16 实测顺带发现：请求体**模型绑定/校验失败**（如枚举取值非法、字段缺失）返回 `400` 时，响应体为 ABP 默认 `RemoteServiceErrorResponse` 结构 `{"error":{"code":null,"message":"Your request is not valid!","details":null,"validationErrors":[{"message":"…","members":["category"]}]}}`，**未经 §2 的统一包装**（无 `success`/`data`/`errors`），与 §8.1.4 已收敛的 400/401/403 包装不一致 | 列入待裁定：是否在 `MesResponseWrapperFilter` 之外补一处「模型校验失败」响应体重写（或调整 MVC `ApiBehaviorOptions.InvalidModelStateResponseFactory`），使 `400` 也收敛为 `{success,data,errors}`。当前前端需按「`error.validationErrors`」取值，暂不冻结该结构 |
+| D18 | 已裁定（2026-12-18）：M2 契约口径 | ① §8.2 原写 `/api/bom/bom-headers`，与 M1 实测的 ABP 自动 API 前缀 `/api/app/...` 不一致；② §3.2 已定义 `reject` 动词但 §8.2 端点清单缺失；③ 多层损耗是否逐层放大、`maxLevel` 默认值、`level` 取值与 `NoActiveVersion` 触发入口均未定义 | 裁定（D-M2-1~D-M2-6，经 Fuljack 2026-12-18 确认）：统一沿用 `/api/app/bom-headers`、`/api/app/bom-lines`（与 M1 同一前缀，`MesUrlControllerNameNormalizer` 归一化 `BomHeader` → `bom-headers`）；补 `POST /api/app/bom-headers/{id}/reject`（`PendingApproval` → `Draft`）；`totalUsage` 逐层累乘 × `Π(1+lossRate)`；`maxLevel` 默认 10、硬上限 20；`level` 取最小层级；按头 id 展开不校验生效状态。§8.2 表格与样例已同步更新 |
 
-### 8.2 M2 BOM `/api/bom`
+### 8.2 M2 BOM `/api/app`（D-M2-1 裁定：沿用 ABP 自动 API 前缀）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/bom/bom-headers` | BOM 头列表，支持 `Filter`、`productMaterialId`、`status` |
-| `GET` | `/api/bom/bom-headers/{id}` | BOM 头详情（含明细行） |
-| `POST` | `/api/bom/bom-headers` | 新建 BOM 头（默认 `Draft`） |
-| `PUT` | `/api/bom/bom-headers/{id}` | 修改 BOM 头（仅 `Draft` 可改） |
-| `POST` | `/api/bom/bom-headers/{id}/lines` | 新增明细行 |
-| `DELETE` | `/api/bom/bom-headers/{id}/lines/{lineId}` | 删除明细行 |
-| `POST` | `/api/bom/bom-headers/{id}/submit` | 提交审批：`Draft` → `PendingApproval` |
-| `POST` | `/api/bom/bom-headers/{id}/approve` | 审批通过：`PendingApproval` → `Approved` |
-| `POST` | `/api/bom/bom-headers/{id}/cancel` | 作废：→ `Voided` |
-| `POST` | `/api/bom/bom-headers/{id}/expand` | 多级展开，返回子件汇总用量 |
+| `GET` | `/api/app/bom-headers` | BOM 头列表，支持 `Filter`、`productMaterialId`、`status` |
+| `GET` | `/api/app/bom-headers/{id}` | BOM 头详情（含明细行） |
+| `POST` | `/api/app/bom-headers` | 新建 BOM 头（默认 `Draft`） |
+| `PUT` | `/api/app/bom-headers/{id}` | 修改 BOM 头（仅 `Draft` 可改） |
+| `POST` | `/api/app/bom-headers/{id}/lines` | 新增明细行 |
+| `DELETE` | `/api/app/bom-headers/{id}/lines/{lineId}` | 删除明细行 |
+| `POST` | `/api/app/bom-headers/{id}/submit` | 提交审批：`Draft` → `PendingApproval` |
+| `POST` | `/api/app/bom-headers/{id}/approve` | 审批通过：`PendingApproval` → `Approved` |
+| `POST` | `/api/app/bom-headers/{id}/reject` | 审批驳回：`PendingApproval` → `Draft`（D-M2-2 补入） |
+| `POST` | `/api/app/bom-headers/{id}/cancel` | 作废：→ `Voided` |
+| `POST` | `/api/app/bom-headers/{id}/expand` | 多级展开，返回子件汇总用量 |
 
 **BOM 多级展开**（需求文档 §11.1 的实现对外暴露）：
 
 ```
-POST /api/bom/bom-headers/{id}/expand
+POST /api/app/bom-headers/{id}/expand
 {
   "maxLevel": 10,
   "includeLossRate": true
@@ -602,7 +604,9 @@ POST /api/bom/bom-headers/{id}/expand
 }
 ```
 
-- `totalUsage` 已按 `lossRate` 折算（`includeLossRate=true` 时）。
+- `totalUsage` 已按 `lossRate` 折算（`includeLossRate=true` 时）；多层嵌套**逐层累乘**：`totalUsage = Σ(各分支 quantity 连乘) × Π(1 + lossRate)`（D-M2-4）。
+- `level` 取该物料在展开树中的**最小层级**（多层复用取最浅，D-M2-5）；`maxLevel` 默认 `10`、硬上限 `20`。
+- 按 BOM 头 id 展开**不校验生效状态**，允许 `Draft` 试算；`Mes:Bom:NoActiveVersion` 仅在「按产品取生效版本」入口抛出（D-M2-6）。
 - 检测到环形引用立即中断并返回 `400 Mes:Bom:CircularReference`，`message` 中列出环路路径。
 
 ### 8.3 M3 生产工单 `/api/workorder`
