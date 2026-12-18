@@ -144,11 +144,68 @@ public static class MesDomainErrorCodes
         public const string NotFound = "Mes:ProcessStep:NotFound";
     }
 
-    /// <summary>BOM 相关错误码（M1-S2 仅落地自引用与环形引用规则，BOM 实体归属 M2）。</summary>
+    /// <summary>BOM 相关错误码（M1-S2 落地环形引用规则，M2 BOM 管理补齐其余场景）。</summary>
     public static class Bom
     {
         /// <summary>BOM 层级出现自引用或环形引用，如 A→B→A（400）。</summary>
         public const string CircularReference = "Mes:Bom:CircularReference";
+
+        /// <summary>明细子件指向产品自身（400，等价于环路长度 1）。</summary>
+        public const string SelfReference = "Mes:Bom:SelfReference";
+
+        /// <summary>BOM 头不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:Bom:NotFound";
+
+        /// <summary>BOM 明细行不存在或已删除（404）。</summary>
+        public const string LineNotFound = "Mes:Bom:LineNotFound";
+
+        /// <summary>父件（产品）物料不能为空（400）。</summary>
+        public const string ProductMaterialRequired = "Mes:Bom:ProductMaterialRequired";
+
+        /// <summary>父件（产品）物料不存在或已删除（400）。</summary>
+        public const string ProductMaterialNotFound = "Mes:Bom:ProductMaterialNotFound";
+
+        /// <summary>子件物料不能为空（400）。</summary>
+        public const string ChildMaterialRequired = "Mes:Bom:ChildMaterialRequired";
+
+        /// <summary>子件物料不存在或已删除（400）。</summary>
+        public const string ChildMaterialNotFound = "Mes:Bom:ChildMaterialNotFound";
+
+        /// <summary>版本号不能为空（400）。</summary>
+        public const string VersionRequired = "Mes:Bom:VersionRequired";
+
+        /// <summary>版本号长度超出上限（400）。</summary>
+        public const string VersionTooLong = "Mes:Bom:VersionTooLong";
+
+        /// <summary>同一租户、同一产品下版本号已存在（409）。</summary>
+        public const string VersionDuplicated = "Mes:Bom:VersionDuplicated";
+
+        /// <summary>同一产品已存在生效版本，不能再次审批通过（409，D-M2-3）。</summary>
+        public const string ApprovedVersionConflict = "Mes:Bom:ApprovedVersionConflict";
+
+        /// <summary>当前状态不允许该操作（409）。</summary>
+        public const string InvalidStatusTransition = "Mes:Bom:InvalidStatusTransition";
+
+        /// <summary>非 Draft 状态不允许修改明细（409）。</summary>
+        public const string NotEditable = "Mes:Bom:NotEditable";
+
+        /// <summary>提交审批前至少需要一条明细（400）。</summary>
+        public const string LinesRequired = "Mes:Bom:LinesRequired";
+
+        /// <summary>单位用量必须大于 0（400）。</summary>
+        public const string QuantityInvalid = "Mes:Bom:QuantityInvalid";
+
+        /// <summary>损耗率必须在 0 到 1 之间（400）。</summary>
+        public const string LossRateInvalid = "Mes:Bom:LossRateInvalid";
+
+        /// <summary>层级必须为正整数（400）。</summary>
+        public const string BomLevelInvalid = "Mes:Bom:BomLevelInvalid";
+
+        /// <summary>产品没有已生效的 BOM 版本（400，D-M2-6）。</summary>
+        public const string NoActiveVersion = "Mes:Bom:NoActiveVersion";
+
+        /// <summary>展开深度超出允许范围（400，默认 10，硬上限 20）。</summary>
+        public const string MaxLevelInvalid = "Mes:Bom:MaxLevelInvalid";
     }
 
     /// <summary>通用查询参数错误码（列表查询 Sorting / 分页口径，API规范.md §4.2）。</summary>

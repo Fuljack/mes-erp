@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Mes.Boms;
 using Mes.EntityFrameworkCore.Conventions;
 using Mes.EntityFrameworkCore.EntityConfigurations;
 using Mes.Materials;
@@ -36,6 +37,10 @@ public class MesDbContext :
     public DbSet<Workshop> Workshops { get; set; }
     public DbSet<ProductionLine> ProductionLines { get; set; }
     public DbSet<ProcessRoute> ProcessRoutes { get; set; }
+
+    /* M2 BOM 管理：一个聚合根（BomHeader）+ 聚合内子实体（BomLine） */
+    public DbSet<BomHeader> BomHeaders { get; set; }
+    public DbSet<BomLine> BomLines { get; set; }
 
     #region Entities from the modules
 
@@ -93,6 +98,10 @@ public class MesDbContext :
         builder.ApplyConfiguration(new ProductionLineConfiguration());
         builder.ApplyConfiguration(new ProcessRouteConfiguration());
         builder.ApplyConfiguration(new ProcessStepConfiguration());
+
+        /* M2 BOM 管理：两张业务表的 FluentAPI 配置 */
+        builder.ApplyConfiguration(new BomHeaderConfiguration());
+        builder.ApplyConfiguration(new BomLineConfiguration());
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
