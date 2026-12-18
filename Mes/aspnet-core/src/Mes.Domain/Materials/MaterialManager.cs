@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
+using Mes.Boms;
 using Mes.ProcessRoutes;
 using Mes.Warehouses;
 using Volo.Abp;
@@ -18,15 +20,18 @@ public class MaterialManager : DomainService
     private readonly IRepository<Material, Guid> _materialRepository;
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
     private readonly IRepository<ProcessRoute, Guid> _processRouteRepository;
+    private readonly IRepository<BomHeader, Guid> _bomHeaderRepository;
 
     public MaterialManager(
         IRepository<Material, Guid> materialRepository,
         IRepository<Warehouse, Guid> warehouseRepository,
-        IRepository<ProcessRoute, Guid> processRouteRepository)
+        IRepository<ProcessRoute, Guid> processRouteRepository,
+        IRepository<BomHeader, Guid> bomHeaderRepository)
     {
         _materialRepository = materialRepository;
         _warehouseRepository = warehouseRepository;
         _processRouteRepository = processRouteRepository;
+        _bomHeaderRepository = bomHeaderRepository;
     }
 
     /// <summary>
@@ -126,8 +131,9 @@ public class MaterialManager : DomainService
     }
 
     /// <summary>
-    /// 删除前校验物料是否被引用（M1-S2 阶段可判定范围：工艺路线 product_material_id）。
-    /// BOM（M2）与工单（M3）引用检查在各自模块落地时追加到本方法，保持单一出口。
+    /// 删除前校验物料是否被引用（M1-S2 单一出口）。
+    /// 已接入：工艺路线 product_material_id（M1-S2）、BOM 头 product_material_id 与 BOM 明细
+    /// child_material_id（M2-S2 回补，回归 1.1.10）。工单（M3）引用检查待 M3 落地后追加到本方法。
     /// </summary>
     public virtual async Task EnsureCanBeDeletedAsync(Material material)
     {
@@ -138,6 +144,25 @@ public class MaterialManager : DomainService
         {
             throw new BusinessException(MesDomainErrorCodes.Material.InUse)
                 .WithData("code", material.Code);
+        }
+
+        // 作为 BOM 父件（产品）被引用
+        var referencedAsProduct = await _bomHeaderRepository.FindAsync(h => h.ProductMaterialId == material.Id) != null;
+        if (referencedAsProduct)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.InUse)
+                .WithData("code", material.Code)
+                .WithData("referencedBy", "BomHeader.ProductMaterialId");
+        }
+
+        // 作为 BOM 子件被引用
+        var referencedAsChild = await _bomHeaderRepository.FindAsync(
+            h => h.Lines.Any(l => l.ChildMaterialId == material.Id)) != null;
+        if (referencedAsChild)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.InUse)
+                .WithData("code", material.Code)
+                .WithData("referencedBy", "BomLine.ChildMaterialId");
         }
     }
 

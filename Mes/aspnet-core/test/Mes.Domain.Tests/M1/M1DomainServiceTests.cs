@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Mes.Boms;
 using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
@@ -278,7 +279,7 @@ public class M1DomainServiceTests
     // ---------- 构造领域服务：注入 LazyServiceProvider 以提供 GuidGenerator ----------
 
     private MaterialManager CreateMaterialManager()
-        => new(_materialRepository, _warehouseRepository, _processRouteRepository)
+        => new(_materialRepository, _warehouseRepository, _processRouteRepository, Substitute.For<IRepository<BomHeader, Guid>>())
         {
             LazyServiceProvider = new FakeLazyServiceProvider()
         };
