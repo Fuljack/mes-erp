@@ -598,11 +598,14 @@ POST /api/app/bom-headers/{id}/expand
       { "materialId": "a1b2c3d4-0002-4000-8000-000000000002", "materialCode": "SA-MT-001", "materialName": "电机总成", "level": 1, "totalUsage": 2.0000 },
       { "materialId": "a1b2c3d4-0003-4000-8000-000000000003", "materialCode": "RM-SC-M8", "materialName": "螺丝 M8×20", "level": 2, "totalUsage": 8.0000 }
     ],
-    "maxLevelReached": 2
+    "maxLevelReached": false,
+    "reachedLevel": 2
   },
   "errors": []
 }
 ```
+
+- `maxLevelReached`（布尔）表示本次展开是否**因达到 `maxLevel` 而被截断**；`reachedLevel`（整数）表示实际展开到的最深层级。二者分开返回，避免"截断标志"与"深度"混用同一字段（D-M2-7）。
 
 - `totalUsage` 已按 `lossRate` 折算（`includeLossRate=true` 时）；多层嵌套**逐层累乘**：`totalUsage = Σ(各分支 quantity 连乘) × Π(1 + lossRate)`（D-M2-4）。
 - `level` 取该物料在展开树中的**最小层级**（多层复用取最浅，D-M2-5）；`maxLevel` 默认 `10`、硬上限 `20`。
