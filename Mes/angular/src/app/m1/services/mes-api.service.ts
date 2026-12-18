@@ -102,11 +102,15 @@ export class MesApiService {
   }
 
   private raise(error: unknown): Observable<never> {
+    // 注意：HttpErrorResponse 自身也带 status 字段，必须优先识别，否则会原样抛出未标准化的错误，
+    // 导致组件层拿不到 code / message（表现为界面只显示「提交失败 · HTTP 409」）。
+    if (error instanceof HttpErrorResponse) {
+      return throwError(() => this.fromHttpError(error));
+    }
     if (error && typeof error === 'object' && 'status' in (error as MesApiError)) {
       return throwError(() => error as MesApiError);
     }
-    const httpError = error as HttpErrorResponse;
-    return throwError(() => this.fromHttpError(httpError));
+    return throwError(() => this.fromHttpError(error as HttpErrorResponse));
   }
 
   /** 把 HTTP 错误转换为统一错误模型；兼容 §5.1 包装体与 D17 未包装的 ABP 校验错误 */
@@ -126,15 +130,16 @@ export class MesApiService {
         };
       }
 
-      const abpError = (body as { error?: { message?: string; validationErrors?: { message?: string }[] } })
-        .error;
+      const abpError = (
+        body as { error?: { code?: string; message?: string; validationErrors?: { message?: string }[] } }
+      ).error;
       if (abpError) {
         const validationMessages = (abpError.validationErrors ?? [])
           .map(item => item?.message)
           .filter((message): message is string => !!message);
         return {
           status,
-          code: null,
+          code: abpError.code ?? null,
           message: validationMessages.length
             ? validationMessages.join('；')
             : abpError.message || this.defaultMessage(status),

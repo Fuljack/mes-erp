@@ -60,6 +60,7 @@ export class ProcessRouteListComponent implements OnInit {
   editingId: string | null = null;
   form: CreateUpdateProcessRouteDto = createEmptyProcessRoute();
   formError: MesApiError | null = null;
+  fieldErrors: Record<string, string> = {};
   saving = false;
 
   confirmDeleteId: string | null = null;
@@ -197,6 +198,7 @@ export class ProcessRouteListComponent implements OnInit {
     this.editingId = null;
     this.form = createEmptyProcessRoute();
     this.formError = null;
+    this.fieldErrors = {};
     this.error = null;
     this.notice = null;
     this.confirmDeleteId = null;
@@ -210,6 +212,7 @@ export class ProcessRouteListComponent implements OnInit {
     this.formMode = 'edit';
     this.editingId = item.id;
     this.formError = null;
+    this.fieldErrors = {};
     this.error = null;
     this.notice = null;
     this.confirmDeleteId = null;
@@ -249,6 +252,11 @@ export class ProcessRouteListComponent implements OnInit {
 
   save(): void {
     if (this.saving) {
+      return;
+    }
+    // 与物料页同源：必填项留空时前端拦截并标红，不发起请求。
+    if (!this.validateForm()) {
+      this.formError = null;
       return;
     }
     this.saving = true;
@@ -398,8 +406,34 @@ export class ProcessRouteListComponent implements OnInit {
       });
   }
 
+  /** 必填字段变更：写入表单并清除该字段的校验提示 */
+  setRequiredField(field: 'productMaterialId' | 'name', value: string | null): void {
+    if (field === 'productMaterialId') {
+      this.form.productMaterialId = value || null;
+    } else {
+      this.form.name = value ?? '';
+    }
+    if (this.fieldErrors[field]) {
+      const next = { ...this.fieldErrors };
+      delete next[field];
+      this.fieldErrors = next;
+    }
+  }
+
+  private validateForm(): boolean {
+    const errors: Record<string, string> = {};
+    if (!this.form.productMaterialId) {
+      errors['productMaterialId'] = '请选择产品物料';
+    }
+    if (!(this.form.name ?? '').trim()) {
+      errors['name'] = '路线名称不能为空';
+    }
+    this.fieldErrors = errors;
+    return Object.keys(errors).length === 0;
+  }
+
   errorLabel(err: MesApiError): string {
-    return err.code ?? `HTTP ${err.status}`;
+    return err.message || err.code || `HTTP ${err.status}`;
   }
 
   materialLabel(id: string | null): string {

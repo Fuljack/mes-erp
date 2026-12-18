@@ -49,14 +49,17 @@
         <div class="card-body">
           @if (formError) {
             <div class="alert alert-danger py-2">
-              <div class="fw-semibold">提交失败 · {{ errorLabel(formError) }}</div>
+              <div class="fw-semibold">提交失败</div>
               <div>{{ formError.message }}</div>
             </div>
           }
           <div class="row g-3">
             <div class="col-12 col-md-4">
               <label class="form-label">车间名称 <span class="text-danger">*</span></label>
-              <input class="form-control" maxlength="128" [(ngModel)]="form.name" />
+              <input class="form-control" required aria-required="true" [attr.aria-invalid]="fieldErrors['name'] ? 'true' : 'false'" [attr.aria-describedby]="fieldErrors['name'] ? 'workshop-name-error' : null" maxlength="128" [class.is-invalid]="fieldErrors['name']" [ngModel]="form.name" (ngModelChange)="setRequiredField('name', $event)" />
+              @if (fieldErrors['name']) {
+                <div id="workshop-name-error" class="invalid-feedback d-block">{{ fieldErrors['name'] }}</div>
+              }
             </div>
             <div class="col-12 col-md-4">
               <label class="form-label">位置</label>

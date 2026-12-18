@@ -64,18 +64,24 @@
         <div class="card-body">
           @if (formError) {
             <div class="alert alert-danger py-2">
-              <div class="fw-semibold">提交失败 · {{ errorLabel(formError) }}</div>
+              <div class="fw-semibold">提交失败</div>
               <div>{{ formError.message }}</div>
             </div>
           }
           <div class="row g-3">
             <div class="col-12 col-md-3">
               <label class="form-label">仓库编码 <span class="text-danger">*</span></label>
-              <input class="form-control" maxlength="32" [(ngModel)]="form.code" />
+              <input class="form-control" required aria-required="true" [attr.aria-invalid]="fieldErrors['code'] ? 'true' : 'false'" [attr.aria-describedby]="fieldErrors['code'] ? 'warehouse-code-error' : null" maxlength="32" [class.is-invalid]="fieldErrors['code']" [ngModel]="form.code" (ngModelChange)="setRequiredField('code', $event)" />
+              @if (fieldErrors['code']) {
+                <div id="warehouse-code-error" class="invalid-feedback d-block">{{ fieldErrors['code'] }}</div>
+              }
             </div>
             <div class="col-12 col-md-3">
               <label class="form-label">仓库名称 <span class="text-danger">*</span></label>
-              <input class="form-control" maxlength="128" [(ngModel)]="form.name" />
+              <input class="form-control" required aria-required="true" [attr.aria-invalid]="fieldErrors['name'] ? 'true' : 'false'" [attr.aria-describedby]="fieldErrors['name'] ? 'warehouse-name-error' : null" maxlength="128" [class.is-invalid]="fieldErrors['name']" [ngModel]="form.name" (ngModelChange)="setRequiredField('name', $event)" />
+              @if (fieldErrors['name']) {
+                <div id="warehouse-name-error" class="invalid-feedback d-block">{{ fieldErrors['name'] }}</div>
+              }
             </div>
             <div class="col-12 col-md-3">
               <label class="form-label">上级仓库</label>

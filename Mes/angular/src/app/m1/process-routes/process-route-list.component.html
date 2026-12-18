@@ -57,23 +57,29 @@
         <div class="card-body">
           @if (formError) {
             <div class="alert alert-danger py-2">
-              <div class="fw-semibold">提交失败 · {{ errorLabel(formError) }}</div>
+              <div class="fw-semibold">提交失败</div>
               <div>{{ formError.message }}</div>
             </div>
           }
           <div class="row g-3">
             <div class="col-12 col-md-4">
               <label class="form-label">产品物料 <span class="text-danger">*</span></label>
-              <select class="form-select" [(ngModel)]="form.productMaterialId">
+              <select class="form-select" required aria-required="true" [attr.aria-invalid]="fieldErrors['productMaterialId'] ? 'true' : 'false'" [attr.aria-describedby]="fieldErrors['productMaterialId'] ? 'process-route-material-error' : null" [class.is-invalid]="fieldErrors['productMaterialId']" [ngModel]="form.productMaterialId" (ngModelChange)="setRequiredField('productMaterialId', $event)">
                 <option [ngValue]="null">请选择物料</option>
                 @for (material of materialOptions; track material.id) {
                   <option [ngValue]="material.id">{{ material.code }} · {{ material.name }}</option>
                 }
               </select>
+              @if (fieldErrors['productMaterialId']) {
+                <div id="process-route-material-error" class="invalid-feedback d-block">{{ fieldErrors['productMaterialId'] }}</div>
+              }
             </div>
             <div class="col-12 col-md-4">
               <label class="form-label">路线名称 <span class="text-danger">*</span></label>
-              <input class="form-control" maxlength="128" [(ngModel)]="form.name" />
+              <input class="form-control" required aria-required="true" [attr.aria-invalid]="fieldErrors['name'] ? 'true' : 'false'" [attr.aria-describedby]="fieldErrors['name'] ? 'process-route-name-error' : null" maxlength="128" [class.is-invalid]="fieldErrors['name']" [ngModel]="form.name" (ngModelChange)="setRequiredField('name', $event)" />
+              @if (fieldErrors['name']) {
+                <div id="process-route-name-error" class="invalid-feedback d-block">{{ fieldErrors['name'] }}</div>
+              }
             </div>
             <div class="col-12 col-md-4">
               <label class="form-label">说明</label>
