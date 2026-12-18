@@ -150,4 +150,11 @@ public static class MesDomainErrorCodes
         /// <summary>BOM 层级出现自引用或环形引用，如 A→B→A（400）。</summary>
         public const string CircularReference = "Mes:Bom:CircularReference";
     }
+
+    /// <summary>通用查询参数错误码（列表查询 Sorting / 分页口径，API规范.md §4.2）。</summary>
+    public static class Querying
+    {
+        /// <summary>排序字段不在白名单内（400）。</summary>
+        public const string InvalidSorting = "Mes:Querying:InvalidSorting";
+    }
 }

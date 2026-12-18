@@ -43,6 +43,8 @@
     "Mes:ProcessStep:StandardHoursNegative": "Standard hours cannot be negative. Current value: {value}.",
     "Mes:ProcessStep:NotFound": "The process step does not exist or has been deleted.",
     "Mes:Bom:CircularReference": "The BOM structure contains a self reference or circular reference such as A to B to A and cannot be expanded.",
+
+    "Mes:Querying:InvalidSorting": "Unsupported sorting field: {field}. Use one of the fields allowed for this resource in API规范.md section 4.2.",
     "Permission:Mes": "MES",
     "Permission:Materials": "Materials",
     "Permission:Materials.Create": "Create materials",

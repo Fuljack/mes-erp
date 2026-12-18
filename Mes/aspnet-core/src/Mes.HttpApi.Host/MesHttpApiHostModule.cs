@@ -312,7 +312,8 @@ public class MesHttpApiHostModule : AbpModule
             [MesDomainErrorCodes.ProcessStep.SequenceInvalid] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.ProcessStep.StepNameRequired] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.ProcessStep.StandardHoursNegative] = HttpStatusCode.BadRequest,
-            [MesDomainErrorCodes.Bom.CircularReference] = HttpStatusCode.BadRequest
+            [MesDomainErrorCodes.Bom.CircularReference] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.Querying.InvalidSorting] = HttpStatusCode.BadRequest
         };
 
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>

@@ -21,7 +21,12 @@ namespace Mes.Filters;
 /// 3. 异常响应把 ABP 默认的 <c>RemoteServiceErrorResponse</c> 收敛为同一包装体（错误码保持 API规范.md §5.3 口径）；
 /// 4. 新增（Create 类动作）成功时状态码按 API规范.md §3.1 置为 201。
 /// </summary>
-public class MesResponseWrapperFilter : IAsyncResultFilter
+/// <remarks>
+/// 必须实现 <see cref="IAsyncAlwaysRunResultFilter"/>：ABP 的异常处理由 <c>AbpExceptionFilter</c>
+/// 在异常过滤器阶段设置 <see cref="ObjectResult"/>，而普通结果过滤器在异常场景下不会执行，
+/// 导致业务异常（如重复编码 409）漏出 ABP 默认的 <c>{"error":{...}}</c> 结构（回归清单 1.4.7）。
+/// </remarks>
+public class MesResponseWrapperFilter : IAsyncAlwaysRunResultFilter
 {
     private const int DefaultPageSize = 10;
     private const int MaxPageSize = 100;

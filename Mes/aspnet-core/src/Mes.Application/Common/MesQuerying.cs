@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Linq.Expressions;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Validation;
 
@@ -82,12 +83,15 @@ internal static class MesQuerying
         return items;
     }
 
-    /// <summary>构造排序参数非法时的校验异常（HTTP 400）。</summary>
-    public static AbpValidationException InvalidSorting(string field)
+    /// <summary>
+    /// 构造排序参数非法的业务异常（HTTP 400）。
+    /// 改用 BusinessException 而非 AbpValidationException：后者经 ABP 转换后 message 会被
+    /// 统一替换为「您的请求无效！」，原始提示丢失（回归清单 1.4.9 要求提示「不支持的排序字段：xxx」）。
+    /// </summary>
+    public static BusinessException InvalidSorting(string field)
     {
-        return new AbpValidationException(
-            $"不支持的排序字段：{field}。请使用 API规范.md §4.2 中该资源允许的排序字段。",
-            new List<ValidationResult>());
+        return new BusinessException(MesDomainErrorCodes.Querying.InvalidSorting)
+            .WithData("field", field);
     }
 }
 

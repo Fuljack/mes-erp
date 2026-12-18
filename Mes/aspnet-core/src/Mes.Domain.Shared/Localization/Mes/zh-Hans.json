@@ -51,6 +51,8 @@
 
     "Mes:Bom:CircularReference": "BOM 结构存在自引用或循环引用，如 A→B→A，无法继续展开。",
 
+    "Mes:Querying:InvalidSorting": "不支持的排序字段：{field}。请使用《API规范.md》§4.2 中该资源允许的排序字段。",
+
     "Permission:Mes": "制造执行系统",
     "Permission:Materials": "物料查询",
     "Permission:Materials.Create": "新增物料",
