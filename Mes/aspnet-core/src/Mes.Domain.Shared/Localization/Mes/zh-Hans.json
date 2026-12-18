@@ -84,6 +84,8 @@
     "Permission:Workshops": "车间查询",
     "Permission:Workshops.Manage": "车间维护",
     "Permission:ProductionLines": "产线查询",
-    "Permission:ProductionLines.Manage": "产线维护"
+    "Permission:ProductionLines.Manage": "产线维护",
+    "Permission:Boms": "BOM 查询",
+    "Permission:Boms.Manage": "BOM 维护与审批"
   }
 }

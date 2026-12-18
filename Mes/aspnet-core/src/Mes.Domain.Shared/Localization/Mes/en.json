@@ -76,6 +76,8 @@
     "Permission:Workshops": "Workshops",
     "Permission:Workshops.Manage": "Manage workshops",
     "Permission:ProductionLines": "Production lines",
-    "Permission:ProductionLines.Manage": "Manage production lines"
+    "Permission:ProductionLines.Manage": "Manage production lines",
+    "Permission:Boms": "Bills of materials",
+    "Permission:Boms.Manage": "Manage bills of materials"
   }
 }

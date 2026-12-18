@@ -63,4 +63,14 @@ public static class MesPermissions
         /// <summary>产线新增、修改、删除。</summary>
         public const string Manage = Default + ".Manage";
     }
+
+    /// <summary>BOM 权限点（API规范.md §6.3）。</summary>
+    public static class Boms
+    {
+        /// <summary>BOM 查询：列表、详情、明细查看、多级展开试算。</summary>
+        public const string Default = GroupName + ".Boms";
+
+        /// <summary>BOM 维护与审批：新建、修改、删除、明细维护、提交/审批/驳回/作废。</summary>
+        public const string Manage = Default + ".Manage";
+    }
 }

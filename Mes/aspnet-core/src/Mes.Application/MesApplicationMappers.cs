@@ -1,4 +1,5 @@
-﻿using Mes.Materials;
+using Mes.Boms;
+using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
 using Mes.Warehouses;
@@ -11,6 +12,8 @@ namespace Mes;
 /// <summary>
 /// 应用层对象映射配置，基于 Mapperly 源生成（docs/模块化开发步骤确认.md §2 S3 门禁要求）。
 /// 约定：只映射 DTO 声明的成员，实体侧多出的成员（ExtraProperties、ConcurrencyStamp 等）忽略。
+/// BOM 头/明细的物料编码、名称、单位在实体上不存在，由应用层查库补齐，
+/// 因此对应目标成员以 <see cref="MapperIgnoreTargetAttribute"/> 显式排除。
 /// </summary>
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class MesApplicationMappers
@@ -32,4 +35,17 @@ public partial class MesApplicationMappers
 
     /// <summary>工序实体映射为工序 DTO。</summary>
     public partial ProcessStepDto MapToProcessStepDto(ProcessStep processStep);
+
+    /// <summary>BOM 头实体映射为 BOM 头 DTO（明细与物料冗余字段由应用层填充）。</summary>
+    [MapperIgnoreTarget(nameof(BomHeaderDto.ProductMaterialCode))]
+    [MapperIgnoreTarget(nameof(BomHeaderDto.ProductMaterialName))]
+    [MapperIgnoreTarget(nameof(BomHeaderDto.LineCount))]
+    [MapperIgnoreTarget(nameof(BomHeaderDto.Lines))]
+    public partial BomHeaderDto MapToBomHeaderDto(BomHeader bomHeader);
+
+    /// <summary>BOM 明细行实体映射为明细行 DTO（子件物料冗余字段由应用层填充）。</summary>
+    [MapperIgnoreTarget(nameof(BomLineDto.ChildMaterialCode))]
+    [MapperIgnoreTarget(nameof(BomLineDto.ChildMaterialName))]
+    [MapperIgnoreTarget(nameof(BomLineDto.ChildMaterialUnit))]
+    public partial BomLineDto MapToBomLineDto(BomLine bomLine);
 }
