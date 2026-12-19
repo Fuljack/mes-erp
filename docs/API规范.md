@@ -558,6 +558,7 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | D16 | 已裁定（2026-12-16）：字符串枚举 | §8.1 开篇与 §1.2 要求「枚举字段一律传枚举名、响应同样返回枚举名」，但 S4 实测：请求传枚举名（如 `"FinishedGood"`）与传序号（`0`/`2`）均被接受，**响应返回的 `category` 是数字**（实测 `"category": 2`），并非枚举名字符串 | 裁定：**全局启用字符串枚举**，请求侧保持双向兼容。实现：`Mes.HttpApi.Host` 的 `MesHttpApiHostModule.ConfigureJsonEnumSerialization()` 向 MVC `JsonOptions.JsonSerializerOptions.Converters` 注册 `Mes.Json.MesStringEnumConverter`（`src/Mes.HttpApi/Json/MesStringEnumConverter.cs`，`JsonConverterFactory` + 内部泛型转换器），沿用 ABP 既有统一 JSON 配置入口，无分散配置。序列化：枚举字段输出**枚举名**（`category` → `"RawMaterial"`/`"SemiFinished"`/`"FinishedGood"`）；反序列化：接受枚举名（忽略大小写）与**已定义**的整数序号（`0`/`1`/`2`），未定义序号（如 `99`）与未知枚举名抛 `JsonException` → `400`。实测：`GET` 列表/详情 `category` 为字符串；`POST` 传 `"FinishedGood"` 与传 `2` 均 `201` 且响应回显 `FinishedGood`；`PUT` 传字符串 `200`；传 `"NotAValidValue"` 与 `99` 均 `400`。Swagger 中 `Mes.Materials.MaterialCategory` 仍为 `{"type":"string","enum":["RawMaterial","SemiFinished","FinishedGood"]}`，前端解析无需变更。M1 全解决方案仅此 1 个枚举（`src/Mes.Domain.Shared/Materials/MaterialCategory.cs`），无其他枚举受影响。补充：写侧若遇到**库中已存在的未定义枚举值**（历史脏数据），为不影响读取会回退为数字文本输出，属兜底行为，正常路径不会出现 |
 | D17 | 实测差异（新发现，待裁定） | D16 实测顺带发现：请求体**模型绑定/校验失败**（如枚举取值非法、字段缺失）返回 `400` 时，响应体为 ABP 默认 `RemoteServiceErrorResponse` 结构 `{"error":{"code":null,"message":"Your request is not valid!","details":null,"validationErrors":[{"message":"…","members":["category"]}]}}`，**未经 §2 的统一包装**（无 `success`/`data`/`errors`），与 §8.1.4 已收敛的 400/401/403 包装不一致 | 列入待裁定：是否在 `MesResponseWrapperFilter` 之外补一处「模型校验失败」响应体重写（或调整 MVC `ApiBehaviorOptions.InvalidModelStateResponseFactory`），使 `400` 也收敛为 `{success,data,errors}`。当前前端需按「`error.validationErrors`」取值，暂不冻结该结构 |
 | D18 | 已裁定（2026-12-18）：M2 契约口径 | ① §8.2 原写 `/api/bom/bom-headers`，与 M1 实测的 ABP 自动 API 前缀 `/api/app/...` 不一致；② §3.2 已定义 `reject` 动词但 §8.2 端点清单缺失；③ 多层损耗是否逐层放大、`maxLevel` 默认值、`level` 取值与 `NoActiveVersion` 触发入口均未定义 | 裁定（D-M2-1~D-M2-6，经 Fuljack 2026-12-18 确认）：统一沿用 `/api/app/bom-headers`、`/api/app/bom-lines`（与 M1 同一前缀，`MesUrlControllerNameNormalizer` 归一化 `BomHeader` → `bom-headers`）；补 `POST /api/app/bom-headers/{id}/reject`（`PendingApproval` → `Draft`）；`totalUsage` 逐层累乘 × `Π(1+lossRate)`；`maxLevel` 默认 10、硬上限 20；`level` 取最小层级；按头 id 展开不校验生效状态。§8.2 表格与样例已同步更新 |
+| D19 | 已裁定（2026-12-19）：明细子资源化 | D-M2-1 原口径把明细暴露为独立资源 `/api/app/bom-lines`（`BomLineAppService` 自动 API），但 §8.2 契约写的是 `/api/app/bom-headers/{id}/lines`；且端点清单缺批量新增与明细更新两条 | 裁定（D-M2-1 修正，S4 契约冻结）：明细作为 `BomHeader` 聚合内子实体，**不暴露独立资源路径**。`BomLineAppService` 标记 `[RemoteService(IsEnabled = false)]`，新增手写控制器 `Mes.HttpApi/Controllers/BomLinesController.cs`（`[Route("api/app/bom-headers")]`，继承 `MesController`）承载 `GET/POST /{headerId}/lines`、`POST /{headerId}/lines/batch`、`PUT/DELETE /{headerId}/lines/{lineId}`。实测 swagger 已生效：`/api/app/bom-lines` 消失，五条子路径全部注册（分组仍为 `m1-basic`，因 Host 的 `ModuleSwaggerPrefixes` 以 `api/app` 前缀判定，与 BOM 头同组） |
 
 ### 8.2 M2 BOM `/api/app`（D-M2-1 裁定：沿用 ABP 自动 API 前缀）
 
@@ -567,13 +568,20 @@ M1 共 **27 个端点**：由 `Mes.Application` 下 5 个约定式控制器（UR
 | `GET` | `/api/app/bom-headers/{id}` | BOM 头详情（含明细行） |
 | `POST` | `/api/app/bom-headers` | 新建 BOM 头（默认 `Draft`） |
 | `PUT` | `/api/app/bom-headers/{id}` | 修改 BOM 头（仅 `Draft` 可改） |
-| `POST` | `/api/app/bom-headers/{id}/lines` | 新增明细行 |
-| `DELETE` | `/api/app/bom-headers/{id}/lines/{lineId}` | 删除明细行 |
+| `GET` | `/api/app/bom-headers/{headerId}/lines` | 明细列表，按 `level`、`creationTime` 升序，不分页 |
+| `POST` | `/api/app/bom-headers/{headerId}/lines` | 新增单条明细行，`201` |
+| `POST` | `/api/app/bom-headers/{headerId}/lines/batch` | 批量新增明细行，任一不合法整批失败，`201` |
+| `PUT` | `/api/app/bom-headers/{headerId}/lines/{lineId}` | 修改明细行（`quantity`/`lossRate`/`bomLevel`） |
+| `DELETE` | `/api/app/bom-headers/{headerId}/lines/{lineId}` | 删除明细行，`204` |
 | `POST` | `/api/app/bom-headers/{id}/submit` | 提交审批：`Draft` → `PendingApproval` |
 | `POST` | `/api/app/bom-headers/{id}/approve` | 审批通过：`PendingApproval` → `Approved` |
 | `POST` | `/api/app/bom-headers/{id}/reject` | 审批驳回：`PendingApproval` → `Draft`（D-M2-2 补入） |
 | `POST` | `/api/app/bom-headers/{id}/cancel` | 作废：→ `Voided` |
 | `POST` | `/api/app/bom-headers/{id}/expand` | 多级展开，返回子件汇总用量 |
+
+**明细为聚合内子资源，无独立资源路径**（D19）：明细的读写入口只有上表 `/api/app/bom-headers/{headerId}/lines/*` 这一套子路径，**不暴露** `/api/app/bom-lines`。实现为手写控制器 `Mes.HttpApi/Controllers/BomLinesController.cs`（`[Route("api/app/bom-headers")]`），`BomLineAppService` 标记 `[RemoteService(IsEnabled = false)]` 关闭自动 API 暴露。权限：查询走 `Mes.Boms`，写操作（新增/批量新增/修改/删除）走 `Mes.Boms.Manage`。状态码：创建 `201`、查询/更新 `200`、删除 `204`；业务异常统一 `403` + `errors[0].code`（ABP `BusinessException` 默认映射，实测非 `400`/`409`），已固化的业务码：明细行不存在 `Mes:Bom:LineNotFound`、非 `Draft` 状态写明细 `Mes:Bom:NotEditable`、子件缺失 `Mes:Bom:ChildMaterialRequired`、空明细提交 `Mes:Bom:LinesRequired`。
+
+**M2-S4 运行时联调结论（2026-12-19）**：上表 BOM 全部端点经 Host 实测通过（47 项断言全绿），关键口径：`GET /api/app/bom-lines` 返回 `404`（D19 已关闭独立资源）；缺失 `lineId` 的 `GET` 返回 `404`，`PUT`/`DELETE` 返回 `403` + `Mes:Bom:LineNotFound`；`submit` 空明细返回 `403` + `Mes:Bom:LinesRequired`；`PendingApproval`/`Approved` 下新增、修改、删除明细均 `403` + `Mes:Bom:NotEditable`；重复版本 `403` + `Mes:Bom:VersionDuplicated`；同产品已有 `Approved` 版本时 `approve` 返回 `403` + `Mes:Bom:ApprovedVersionConflict`；`expand` 的 `maxLevel` 越界返回 `403` + `Mes:Bom:MaxLevelInvalid`（本地化消息占位符 `{min}`/`{max}` 已正确渲染为 `1`/`20`）。
 
 **BOM 多级展开**（需求文档 §11.1 的实现对外暴露）：
 
