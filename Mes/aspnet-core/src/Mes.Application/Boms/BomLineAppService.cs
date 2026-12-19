@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,16 +7,19 @@ using Mes.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 
 namespace Mes.Boms;
 
 /// <summary>
-/// BOM 明细应用服务（M2-S3，API规范.md §8.2：/api/app/bom-lines）。
+/// BOM 明细应用服务（M2-S3）。M2-S4 裁定 D-M2-1：明细不作为独立资源暴露，HTTP 入口统一为
+/// <c>/api/app/bom-headers/{headerId}/lines</c>（见 <see cref="Mes.Controllers.BomLinesController"/>）。
 /// 明细是聚合内子实体，所有写操作都经聚合根校验（<see cref="BomHeader.EnsureEditable"/>），
 /// 跨聚合规则（子件存在性、环形引用预校验）交 <see cref="BomManager.AddLineAsync"/>。
 /// </summary>
+[RemoteService(IsEnabled = false)]
 [Authorize(MesPermissions.Boms.Default)]
 public class BomLineAppService : MesAppService, IBomLineAppService
 {
@@ -103,7 +106,8 @@ public class BomLineAppService : MesAppService, IBomLineAppService
         var header = await _bomHeaderRepository.GetAsync(headerId, includeDetails: true);
         header.EnsureEditable();
 
-        var line = header.FindLine(lineId) ?? throw new EntityNotFoundException(typeof(BomLine), lineId);
+        var line = header.FindLine(lineId)
+                   ?? throw new BusinessException(MesDomainErrorCodes.Bom.LineNotFound);
 
         header.ChangeLineQuantity(lineId, input.Quantity);
         header.ChangeLineLossRate(lineId, input.LossRate);

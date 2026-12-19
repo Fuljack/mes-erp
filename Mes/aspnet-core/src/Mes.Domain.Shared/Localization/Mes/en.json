@@ -61,7 +61,7 @@
     "Mes:Bom:LossRateInvalid": "The BOM loss rate must be between 0 and 1, got {value}.",
     "Mes:Bom:BomLevelInvalid": "The BOM level must be a positive integer, got {value}.",
     "Mes:Bom:NoActiveVersion": "Product {productMaterialId} has no approved BOM version.",
-    "Mes:Bom:MaxLevelInvalid": "The expansion depth must be between 1 and {maxLimit}, got {value}.",
+    "Mes:Bom:MaxLevelInvalid": "The expansion depth must be between {min} and {max}, got {value}.",
 
     "Mes:Querying:InvalidSorting": "Unsupported sorting field: {field}. Use one of the fields allowed for this resource in API规范.md section 4.2.",
     "Permission:Mes": "MES",

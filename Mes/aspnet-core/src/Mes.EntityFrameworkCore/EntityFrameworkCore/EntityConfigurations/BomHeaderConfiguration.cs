@@ -51,6 +51,10 @@ public class BomHeaderConfiguration : IEntityTypeConfiguration<BomHeader>
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        b.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        // 明细是聚合内子实体，读取头必须带出明细（GetAsync/Submit/Update/Delete/Expand 都依赖 header.Lines）。
+        // AutoInclude 兜底：ABP 的 includeDetails 未对集合导航生成 JOIN，导致跨工作单元重新加载时明细丢失。
+        b.Navigation(x => x.Lines)
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .AutoInclude();
     }
 }

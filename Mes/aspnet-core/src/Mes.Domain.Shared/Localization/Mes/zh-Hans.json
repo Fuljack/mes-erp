@@ -68,7 +68,7 @@
     "Mes:Bom:LossRateInvalid": "BOM 损耗率必须在 0 到 1 之间，当前值 {value}。",
     "Mes:Bom:BomLevelInvalid": "BOM 层级必须为正整数，当前值 {value}。",
     "Mes:Bom:NoActiveVersion": "产品 {productMaterialId} 没有已生效的 BOM 版本。",
-    "Mes:Bom:MaxLevelInvalid": "展开深度必须在 1 到 {maxLimit} 之间，当前值 {value}。",
+    "Mes:Bom:MaxLevelInvalid": "展开深度必须在 {min} 到 {max} 之间，当前值 {value}。",
 
     "Mes:Querying:InvalidSorting": "不支持的排序字段：{field}。请使用《API规范.md》§4.2 中该资源允许的排序字段。",
 

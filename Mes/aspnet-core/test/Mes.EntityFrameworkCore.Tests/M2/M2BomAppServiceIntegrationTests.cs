@@ -323,6 +323,67 @@ public class M2BomAppServiceIntegrationTests : MesEntityFrameworkCoreTestBase
         });
     }
 
+    /// <summary>
+    /// 回归：明细必须跨工作单元从数据库重新装入聚合。
+    /// 之前 includeDetails 未真正 Include app_bom_lines，同一工作单元内的内存聚合掩盖了问题，
+    /// 导致 Host 运行时 GET 明细为空、PUT/DELETE/submit 全部报"明细不存在"或"至少需要一条明细"。
+    /// </summary>
+    [Fact]
+    public async Task Get_Should_Reload_Lines_From_Database_In_New_UnitOfWork()
+    {
+        var headerId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var product = await NewMaterialAsync("M2IT-P-RELOAD", "成品控制器");
+            var child = await NewMaterialAsync("M2IT-C-RELOAD", "外壳组件");
+
+            var header = await CreateHeaderWithSingleLineAsync(product.Id, child.Id, "V1.0");
+            headerId = header.Id;
+            header.LineCount.ShouldBe(1);
+        });
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var reloaded = await _bomHeaderAppService.GetAsync(headerId);
+            reloaded.LineCount.ShouldBe(1);
+            reloaded.Lines.Count.ShouldBe(1);
+
+            var lines = await _bomLineAppService.GetListAsync(headerId);
+            lines.Count.ShouldBe(1);
+        });
+    }
+
+    [Fact]
+    public async Task Update_And_Delete_Line_Should_Throw_LineNotFound_When_Line_Missing()
+    {
+        var missingLineId = Guid.NewGuid();
+        var headerId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var product = await NewMaterialAsync("M2IT-P-LN404", "成品控制器");
+            var child = await NewMaterialAsync("M2IT-C-LN404", "外壳组件");
+
+            var header = await CreateHeaderWithSingleLineAsync(product.Id, child.Id, "V1.0");
+            headerId = header.Id;
+        });
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var updateException = await Should.ThrowAsync<BusinessException>(() =>
+                _bomLineAppService.UpdateAsync(
+                    headerId,
+                    missingLineId,
+                    new UpdateBomLineDto { Quantity = 1, LossRate = 0, BomLevel = 1 }));
+            updateException.Code.ShouldBe(MesDomainErrorCodes.Bom.LineNotFound);
+
+            var deleteException = await Should.ThrowAsync<BusinessException>(() =>
+                _bomLineAppService.DeleteAsync(headerId, missingLineId));
+            deleteException.Code.ShouldBe(MesDomainErrorCodes.Bom.LineNotFound);
+        });
+    }
+
     private async Task<MaterialDto> NewMaterialAsync(string code, string name)
     {
         return await _materialAppService.CreateAsync(new CreateUpdateMaterialDto

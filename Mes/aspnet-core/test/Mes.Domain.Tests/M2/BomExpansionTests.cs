@@ -246,6 +246,10 @@ public class BomExpansionTests
             async () => await CreateExpansionService().ExpandAsync(root, maxLevel: maxLevel));
 
         ex.Code.ShouldBe(MesDomainErrorCodes.Bom.MaxLevelInvalid);
+        // 本地化模板占位符 {min}/{max}/{value} 必须与 WithData 键名一致，否则 {maxLimit} 会原样回显
+        ex.Data["min"].ShouldBe(1);
+        ex.Data["max"].ShouldBe(20);
+        ex.Data["value"].ShouldBe(maxLevel);
     }
 
     [Fact]
