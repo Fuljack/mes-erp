@@ -1,0 +1,433 @@
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <a class="btn btn-sm btn-outline-secondary" routerLink="/m2/bom-headers">返回列表</a>
+  <h5 class="mb-0">BOM 明细与展开预览</h5>
+</div>
+
+@if (notice) {
+  <div class="alert alert-success d-flex justify-content-between align-items-center py-2">
+    <span>{{ notice }}</span>
+    <button type="button" class="btn btn-sm btn-link p-0" (click)="notice = null">关闭</button>
+  </div>
+}
+
+@if (error) {
+  <div class="alert alert-danger py-2">
+    <div class="fw-semibold">加载 BOM 头失败 · {{ errorLabel(error) }}</div>
+    <div>{{ error.message }}</div>
+    @if (error.code) {
+      <small class="text-muted">错误码 {{ error.code }}</small>
+    }
+  </div>
+}
+
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span class="fw-semibold">BOM 头信息</span>
+    @if (header) {
+      <span class="badge" [ngClass]="statusClassOf()">{{ statusTextOf() }}</span>
+    }
+  </div>
+  <div class="card-body">
+    @if (headerLoading) {
+      <div class="text-muted">加载中…</div>
+    } @else if (!header) {
+      <div class="text-muted">未获取到 BOM 头（ID：{{ headerId }}）</div>
+    } @else {
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <div class="text-muted small">父件（产品）物料</div>
+          <div class="fw-semibold">{{ header.productMaterialCode || '—' }}</div>
+          <small class="text-muted">{{ header.productMaterialName || materialLabel(header.productMaterialId) }}</small>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted small">版本号</div>
+          <div class="fw-semibold">{{ header.versionNo }}</div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted small">生效日期</div>
+          <div>{{ header.effectiveDate ? (header.effectiveDate | date: 'yyyy-MM-dd') : '—' }}</div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted small">明细数</div>
+          <div>{{ header.lineCount }}</div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted small">创建时间</div>
+          <div>{{ header.creationTime | date: 'yyyy-MM-dd HH:mm' }}</div>
+        </div>
+      </div>
+      @if (!editable) {
+        <div class="alert alert-warning py-2 mt-3 mb-0">
+          当前状态为「{{ statusTextOf() }}」，仅草稿（Draft）可编辑明细与头信息；明细修改会被拒绝（Mes:Bom:NotEditable）。
+        </div>
+      }
+    }
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span class="fw-semibold">明细行（子资源 {{ '{headerId}/lines' }}）</span>
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!editable" (click)="toggleBatch()">
+        {{ batchOpen ? '收起批量录入' : '批量录入' }}
+      </button>
+      <button type="button" class="btn btn-sm btn-primary" [disabled]="!editable" (click)="openLineForm()">新增明细</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="loadLines()">刷新</button>
+    </div>
+  </div>
+  <div class="card-body">
+    @if (linesError) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start py-2">
+        <div>
+          <div class="fw-semibold">明细操作失败 · {{ errorLabel(linesError) }}</div>
+          <div>{{ linesError.message }}</div>
+          @if (linesError.code) {
+            <small class="text-muted">错误码 {{ linesError.code }}</small>
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="linesError = null">关闭</button>
+      </div>
+    }
+
+    @if (lineFormOpen) {
+      <div class="card mb-3 border-primary">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">新增明细行</span>
+          <button type="button" class="btn btn-sm btn-link p-0" (click)="cancelLineForm()">收起</button>
+        </div>
+        <div class="card-body">
+          @if (lineFormError) {
+            <div class="alert alert-danger py-2">
+              <div class="fw-semibold">新增失败 · {{ errorLabel(lineFormError) }}</div>
+              @if (lineFormError.message) {
+                <div>{{ lineFormError.message }}</div>
+              }
+              @if (lineFormError.code) {
+                <small class="text-muted">错误码 {{ lineFormError.code }}</small>
+              }
+            </div>
+          }
+          <div class="row g-3">
+            <div class="col-12 col-md-5">
+              <label class="form-label">子件物料 <span class="text-danger">*</span></label>
+              <select
+                class="form-select"
+                [class.is-invalid]="lineFieldErrors['childMaterialId']"
+                [ngModel]="lineForm.childMaterialId"
+                (ngModelChange)="setLineRequiredField('childMaterialId', $event)"
+              >
+                <option value="">请选择子件物料</option>
+                @for (material of childMaterialOptions; track material.id) {
+                  <option [value]="material.id">{{ material.code }} · {{ material.name }}（{{ material.unit }}）</option>
+                }
+              </select>
+              @if (lineFieldErrors['childMaterialId']) {
+                <div class="invalid-feedback d-block">{{ lineFieldErrors['childMaterialId'] }}</div>
+              }
+            </div>
+            <div class="col-4 col-md-2">
+              <label class="form-label">单位用量 <span class="text-danger">*</span></label>
+              <input
+                type="number"
+                class="form-control"
+                min="0.0001"
+                step="0.0001"
+                [class.is-invalid]="lineFieldErrors['quantity']"
+                [(ngModel)]="lineForm.quantity"
+              />
+              @if (lineFieldErrors['quantity']) {
+                <div class="invalid-feedback d-block">{{ lineFieldErrors['quantity'] }}</div>
+              }
+            </div>
+            <div class="col-4 col-md-2">
+              <label class="form-label">损耗率</label>
+              <input
+                type="number"
+                class="form-control"
+                min="0"
+                max="1"
+                step="0.01"
+                [class.is-invalid]="lineFieldErrors['lossRate']"
+                [(ngModel)]="lineForm.lossRate"
+              />
+              @if (lineFieldErrors['lossRate']) {
+                <div class="invalid-feedback d-block">{{ lineFieldErrors['lossRate'] }}</div>
+              }
+            </div>
+            <div class="col-4 col-md-2">
+              <label class="form-label">层级</label>
+              <input
+                type="number"
+                class="form-control"
+                min="1"
+                step="1"
+                [class.is-invalid]="lineFieldErrors['bomLevel']"
+                [(ngModel)]="lineForm.bomLevel"
+              />
+              @if (lineFieldErrors['bomLevel']) {
+                <div class="invalid-feedback d-block">{{ lineFieldErrors['bomLevel'] }}</div>
+              }
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="lineSaving" (click)="saveLine()">
+              {{ lineSaving ? '提交中…' : '保存明细' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelLineForm()">取消</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (batchOpen) {
+      <div class="card mb-3 border-primary">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">批量录入（每行一条，整体成功或整体回滚）</span>
+          <button type="button" class="btn btn-sm btn-link p-0" (click)="toggleBatch()">收起</button>
+        </div>
+        <div class="card-body">
+          @if (batchError) {
+            <div class="alert alert-danger py-2">
+              <div class="fw-semibold">批量新增失败 · {{ errorLabel(batchError) }}</div>
+              @if (batchError.message) {
+                <div>{{ batchError.message }}</div>
+              }
+              @if (batchError.code) {
+                <small class="text-muted">错误码 {{ batchError.code }}</small>
+              }
+            </div>
+          }
+          <label class="form-label">格式：物料编码,用量[,损耗率][,层级]</label>
+          <textarea
+            class="form-control font-monospace"
+            rows="5"
+            placeholder="M2S4-CHILD,2.5,0.02,1&#10;M2S4-CHILD-2,4,0,2"
+            [(ngModel)]="batchText"
+          ></textarea>
+          <div class="mt-2 d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="batchSaving" (click)="saveBatch()">
+              {{ batchSaving ? '提交中…' : '批量保存' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="toggleBatch()">取消</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th style="width: 3rem">层级</th>
+            <th>子件编码</th>
+            <th>子件名称</th>
+            <th>单位</th>
+            <th style="width: 9rem">单位用量</th>
+            <th style="width: 8rem">损耗率</th>
+            <th class="text-end" style="width: 14rem">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (linesLoading) {
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">加载中…</td>
+            </tr>
+          } @else if (!lines.length) {
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">暂无明细行</td>
+            </tr>
+          } @else {
+            @for (line of lines; track line.id) {
+              <tr>
+                <td><span class="badge text-bg-secondary">{{ line.bomLevel }}</span></td>
+                <td class="fw-semibold">{{ line.childMaterialCode || '—' }}</td>
+                <td>{{ line.childMaterialName || '—' }}</td>
+                <td>{{ line.childMaterialUnit || '—' }}</td>
+                @if (editingLineId === line.id) {
+                  <td>
+                    <input type="number" class="form-control form-control-sm" min="0.0001" step="0.0001" [(ngModel)]="editLine.quantity" />
+                  </td>
+                  <td>
+                    <input type="number" class="form-control form-control-sm" min="0" max="1" step="0.01" [(ngModel)]="editLine.lossRate" />
+                  </td>
+                  <td class="text-end">
+                    <div class="d-flex gap-1 justify-content-end">
+                      <input
+                        type="number"
+                        class="form-control form-control-sm"
+                        style="width: 5rem"
+                        min="1"
+                        step="1"
+                        [(ngModel)]="editLine.bomLevel"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-primary"
+                        [disabled]="updatingLineId === line.id"
+                        (click)="saveEditLine(line)"
+                      >
+                        {{ updatingLineId === line.id ? '保存中…' : '保存' }}
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelEditLine()">取消</button>
+                    </div>
+                  </td>
+                } @else {
+                  <td>{{ line.quantity }}</td>
+                  <td>{{ line.lossRate }}</td>
+                  <td class="text-end">
+                    <div class="d-flex gap-1 justify-content-end">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!editable" (click)="startEditLine(line)">
+                        改用量
+                      </button>
+                      @if (confirmLineDeleteId === line.id) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-danger"
+                          [disabled]="deletingLineId === line.id"
+                          (click)="confirmDeleteLine(line)"
+                        >
+                          {{ deletingLineId === line.id ? '删除中…' : '确认删除' }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDeleteLine()">取消</button>
+                      } @else {
+                        <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="!editable" (click)="askDeleteLine(line)">
+                          删除
+                        </button>
+                      }
+                    </div>
+                  </td>
+                }
+              </tr>
+              @if (editingLineId === line.id && editError) {
+                <tr>
+                  <td colspan="7" class="py-1">
+                    <div class="alert alert-danger py-1 mb-0">
+                      修改失败 · {{ errorLabel(editError) }}：{{ editError.message }}
+                      @if (editError.code) {
+                        <span class="text-muted ms-1">（错误码 {{ editError.code }}）</span>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span class="fw-semibold">多级展开预览（{{ '{id}/expand' }}）</span>
+    @if (expansion) {
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearExpansion()">清空结果</button>
+    }
+  </div>
+  <div class="card-body">
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-4 col-md-2">
+        <label class="form-label">展开层级</label>
+        <input type="number" class="form-control" min="1" [max]="maxLevelLimit" step="1" [(ngModel)]="expandMaxLevel" />
+        <div class="form-text">默认 {{ defaultMaxLevel }}，上限 {{ maxLevelLimit }}</div>
+      </div>
+      <div class="col-8 col-md-3">
+        <div class="form-check mt-3 mt-md-4">
+          <input type="checkbox" class="form-check-input" id="includeLossRate" [(ngModel)]="expandIncludeLossRate" />
+          <label class="form-check-label" for="includeLossRate">汇总用量含损耗率折算</label>
+        </div>
+      </div>
+      <div class="col-12 col-md-3">
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="expanding || !header" (click)="runExpand()">
+          {{ expanding ? '展开中…' : '展开预览' }}
+        </button>
+      </div>
+    </div>
+
+    @if (expandError) {
+      <div class="alert alert-danger py-2">
+        <div class="fw-semibold">展开失败 · {{ errorLabel(expandError) }}</div>
+        <div>{{ expandError.message }}</div>
+        @if (expandError.code) {
+          <small class="text-muted">错误码 {{ expandError.code }}</small>
+        }
+      </div>
+    }
+
+    @if (expansion) {
+      <div class="alert alert-info py-2">
+        根物料 {{ expansion.rootMaterialCode || '—' }} · 最大层级 {{ expansion.maxLevel }} ·
+        实际到达 {{ expansion.reachedLevel }}
+        @if (expansion.maxLevelReached) {
+          <span class="badge text-bg-warning ms-2">已达层级上限，结果被截断</span>
+        }
+        <span class="ms-2 text-muted">头缓存命中 {{ expansion.headerCacheHits }} / 未命中 {{ expansion.headerCacheMisses }}</span>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <small class="text-muted">层级折叠</small>
+        @for (level of expansionLevels; track level) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [ngClass]="isLevelCollapsed(level) ? 'btn-secondary' : 'btn-outline-secondary'"
+            (click)="toggleLevel(level)"
+          >
+            {{ isLevelCollapsed(level) ? '▶' : '▼' }} L{{ level }}
+          </button>
+        }
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="expandAllRows()">全部展开</button>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="collapseToFirstLevel()">仅看首层</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="!expansionRows.length" (click)="copyExpansion()">
+          复制结果
+        </button>
+        @if (hiddenRowCount > 0) {
+          <small class="text-muted">已折叠 {{ hiddenRowCount }} 行</small>
+        }
+        @if (copyNotice) {
+          <small class="text-success">{{ copyNotice }}</small>
+        }
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th style="width: 4rem">层级</th>
+              <th>物料编码</th>
+              <th>物料名称</th>
+              <th>单位</th>
+              <th class="text-end">汇总用量</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (!expansionRows.length) {
+              <tr>
+                <td colspan="5" class="text-center text-muted py-3">展开结果为空</td>
+              </tr>
+            } @else {
+              @for (item of visibleRows; track item.materialId + '-' + item.level) {
+                <tr>
+                  <td>
+                    <span class="badge" [ngClass]="item.level === 1 ? 'text-bg-primary' : 'text-bg-secondary'">{{ item.level }}</span>
+                  </td>
+                  <td class="fw-semibold" [style.padding-left.rem]="(item.level - 1) * 1.2 + 0.5">
+                    {{ item.materialCode || '—' }}
+                  </td>
+                  <td>{{ item.materialName || '—' }}</td>
+                  <td>{{ item.unit || '—' }}</td>
+                  <td class="text-end">{{ item.totalUsage }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      <small class="text-muted d-block mt-2">同子件跨分支用量已求和，层级取最小级别；用量按损耗率逐层累乘（含损耗折算时）。</small>
+    } @else if (!expanding) {
+      <div class="text-muted">展开预览不会修改数据，草稿状态亦可试算（D-M2-6）。</div>
+    }
+  </div>
+</div>

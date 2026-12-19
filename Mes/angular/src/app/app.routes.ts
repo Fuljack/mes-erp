@@ -11,6 +11,10 @@ export const appRoutes: Routes = [
     loadChildren: () => import('./m1/m1.routes').then(m => m.m1Routes),
   },
   {
+    path: 'm2',
+    loadChildren: () => import('./m2/m2.routes').then(m => m.m2Routes),
+  },
+  {
     path: 'account',
     loadChildren: () => import('@abp/ng.account').then(m => m.createRoutes()),
   },

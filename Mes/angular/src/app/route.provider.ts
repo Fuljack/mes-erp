@@ -57,6 +57,20 @@ function configureRoutes(routesService: RoutesService) {
         order: 5,
         layout: eLayoutType.application,
       },
+      {
+        path: '/m2',
+        name: 'M2 BOM 管理',
+        iconClass: 'fas fa-sitemap',
+        order: 3,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m2/bom-headers',
+        name: 'BOM 版本管理',
+        parentName: 'M2 BOM 管理',
+        order: 1,
+        layout: eLayoutType.application,
+      },
     ]);
   };
 }

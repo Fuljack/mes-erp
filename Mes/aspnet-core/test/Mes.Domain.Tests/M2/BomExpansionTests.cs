@@ -375,6 +375,94 @@ public class BomExpansionTests
         await Should.NotThrowAsync(async () => await manager.EnsureCanBeDeletedAsync(material));
     }
 
+    // ---------- M2-S6 门禁：环形引用全链路（自引用 / 二级环 / 三级环） ----------
+
+    [Fact]
+    public async Task EnsureNoCircularReference_ThirdLevelLoop_Should_ThrowCircularReference()
+    {
+        // P → 外壳 → 电机 → P，环长 3，须在加线时就拦下
+        SetupHeaders(
+            Approved(Draft(Shell, "V1.0", (Motor, 1m, 0m))),
+            Approved(Draft(Motor, "V1.0", (Product, 1m, 0m))));
+        var manager = CreateBomManager();
+
+        var ex = await Should.ThrowAsync<BusinessException>(
+            async () => await manager.EnsureNoCircularReferenceAsync(Product, Shell));
+
+        ex.Code.ShouldBe(MesDomainErrorCodes.Bom.CircularReference);
+        ex.Data["path"].ShouldNotBeNull();
+        ex.Data["path"].ToString()!.ShouldContain("->");
+    }
+
+    [Fact]
+    public async Task Expand_ThirdLevelLoop_Should_ThrowCircularReference()
+    {
+        var root = Approved(Draft(Product, "V1.0", (Shell, 1m, 0m)));
+        SetupHeaders(
+            root,
+            Approved(Draft(Shell, "V1.0", (Motor, 1m, 0m))),
+            Approved(Draft(Motor, "V1.0", (Product, 1m, 0m))));
+
+        var ex = await Should.ThrowAsync<BusinessException>(
+            async () => await CreateExpansionService().ExpandAsync(root, includeLossRate: false));
+
+        ex.Code.ShouldBe(MesDomainErrorCodes.Bom.CircularReference);
+    }
+
+    // ---------- M2-S6 门禁：同产品多版本并存（D-M2-3） ----------
+
+    [Fact]
+    public async Task SameProduct_Should_Allow_MultipleVersions_But_OnlyOneApproved()
+    {
+        var approved = Approved(Draft(Product, "V1.0", (Shell, 1m, 0m)));
+        approved.SetEffectiveDate(Yesterday.AddDays(-5));
+        var pending = Draft(Product, "V2.0", (Shell, 2m, 0m));
+        pending.Submit();
+        var draft = Draft(Product, "V3.0", (Shell, 3m, 0m));
+        SetupHeaders(approved, pending, draft);
+        var manager = CreateBomManager();
+
+        // 三个版本并存，生效版本仍唯一取自 Approved
+        (await manager.GetActiveVersionAsync(Product)).VersionNo.ShouldBe("V1.0");
+
+        // 再审批第二条必须被拦下
+        var ex = await Should.ThrowAsync<BusinessException>(
+            async () => await manager.ApproveAsync(pending));
+
+        ex.Code.ShouldBe(MesDomainErrorCodes.Bom.ApprovedVersionConflict);
+        ex.Data["productMaterialId"].ShouldBe(Product);
+    }
+
+    [Fact]
+    public async Task CheckVersionDuplicated_SameProductSameVersion_Should_Throw()
+    {
+        SetupHeaders(Draft(Product, "V1.0", (Shell, 1m, 0m)));
+        var manager = CreateBomManager();
+
+        // 前后空白应被 Trim 后比对
+        var ex = await Should.ThrowAsync<BusinessException>(
+            async () => await manager.CheckVersionDuplicatedAsync(Product, " V1.0 "));
+
+        ex.Code.ShouldBe(MesDomainErrorCodes.Bom.VersionDuplicated);
+        ex.Data["versionNo"].ShouldBe("V1.0");
+    }
+
+    [Fact]
+    public async Task CheckVersionDuplicated_ExcludeSelfOrOtherProduct_Should_Pass()
+    {
+        var header = Draft(Product, "V1.0", (Shell, 1m, 0m));
+        SetupHeaders(header, Draft(Shell, "V1.0", (Board, 1m, 0m)));
+        var manager = CreateBomManager();
+
+        // 改自身版本号不与自己冲突
+        await Should.NotThrowAsync(async () =>
+            await manager.CheckVersionDuplicatedAsync(Product, "V1.0", header.Id));
+
+        // 同版本号挂在不同产品上互不影响
+        await Should.NotThrowAsync(async () =>
+            await manager.CheckVersionDuplicatedAsync(Motor, "V1.0"));
+    }
+
     // ---------- 构造与替身辅助 ----------
 
     private static BomExpansionItem Item(BomExpansionResult result, Guid materialId)
