@@ -455,4 +455,92 @@ PowerShell 的命令解析优先级是 alias > function，`r` 是内置别名（
 - 响应包装迭代过（过滤器 / 状态码中间件）后，所有历史断言脚本都要按新结构回归一遍；`errors[]` 与 `error{}` 两种结构建议写成兼容分支。
 - 子列表类接口统一返回 `data.items`，断言一律走 `.data.items`，避免 `data` 与 `data.items` 混用。
 
+## Docker Desktop 无法启动：System32 的 wsl.exe 为旧版 stub 导致引擎自检失败
+
+### 涉及阶段
+
+- 模块 M2 / 阶段 S7（模块验收）
+- 日期：2026-12-21
+
+### 问题描述
+
+S7 验收原计划在 PostgreSQL 验证库（容器 `mes-pg-verify`）上建三层成品 BOM 并回归，但本机 Docker Desktop 无法启动，`docker ps` 直接报引擎不可用。本机同时无 PostgreSQL 安装（无 psql、无服务、5432/55432 无监听），验收的数据库依赖被完全阻断。
+
+### 错误表现
+
+- `docker ps` / `docker ps -a` 恒定返回 `Error response from daemon: Docker Desktop is unable to start`，等待 180 秒轮询后仍失败。
+- 手动启动 `Docker Desktop.exe` 进程成功，但引擎未就绪，命令行为不变。
+- Docker host 日志给出关键线索：`wsl --version returned no data`，其调用路径为 `C:\Windows\System32\wsl.exe`。
+- 而在同一台机器上直接执行 `wsl --version` 正常输出 `WSL 版本: 3.0.5.0 / 内核 6.18.58.1-1`，`wsl -l -v` 也能列出 `docker-desktop` 发行版（版本 2，可手动启动为 Running），表面看 WSL 完全可用。
+
+### 问题原因
+
+同一台机器存在两个 `wsl.exe` 入口，版本不同：
+
+- `C:\Windows\System32\wsl.exe`：版本 `10.0.19041.3636`，属系统 in-box 旧 stub，执行 `--version` 与 `-l -v` 均返回空（长度 0）。
+- `C:\Users\Administrator\AppData\Local\Microsoft\WindowsApps\wsl.exe`：0 字节的 Store 应用执行别名，转发到新版 WSL，`--version` 正常输出 3.0.5.0。
+
+PATH 命中的是 WindowsApps 别名，所以人工验证一切正常；Docker Desktop 固定按 `System32\wsl.exe` 探测后端能力，拿到空输出即判定后端未就绪，于是拒绝启动引擎。即「WSL 实际可用，但 Docker 的探测入口指向了旧 stub」。
+
+### 解决方案
+
+- 不改系统目录、不复制二进制到 `System32`（涉及系统组件与权限，另开环境修复窗口评估）。
+- S7 验收改走测试工程路线：`test/Mes.EntityFrameworkCore.Tests` 基于 SQLite 内存库（`Volo.Abp.EntityFrameworkCore.Sqlite`），具备真实 EF Core 映射、ABP 多租户过滤器与完整 Application → Domain 链路，足以验证 BOM 建结构、多层展开与环检测等业务正确性。
+- 新增 `M2/M2S7AcceptanceTests.cs`，覆盖三层成品 BOM、手算用量比对、二级/三级/自引用环，共 4 条测试全绿。
+
+### 涉及模块
+
+- 环境层：Docker Desktop、WSL2（`docker-desktop` 发行版）、`C:\Windows\System32\wsl.exe`
+- test/Mes.EntityFrameworkCore.Tests/M2/M2S7AcceptanceTests.cs（新增验收测试）
+
+### 最终结果
+
+已绕过。S7 验收项 1–3 在 SQLite 集测上完成并通过（4/4）；Docker 与真实 PostgreSQL 路线仍阻塞，留待环境修复后补做真实库端到端复验。
+
+### 经验总结
+
+- 判断「WSL 是否可用」不能只看 PATH 命中的 `wsl.exe`：必须分别对 `System32\wsl.exe` 与 `WindowsApps\wsl.exe` 执行同一命令并比对输出，两者版本可以差一个大版本。
+- 第三方工具报告「某命令无输出」时，先用它报告的绝对路径亲自跑一次该命令，比反复重启工具进程有效得多；`length=0` 的空输出本身就是结论。
+- 验收标准要区分「业务正确性」与「真实库端到端」：前者可降级到内存库闭环，后者需单独排期，不能因环境阻塞把整个阶段停摆。
+- 不改系统目录是硬约束：`System32` 下的组件更新属系统级变更，即便根因明确也应走单独确认，不在验收任务里顺手做。
+
+## BOM 展开明细条目数按子件行计，不含根物料
+
+### 涉及阶段
+
+- 模块 M2 / 阶段 S7（模块验收）
+- 日期：2026-12-21
+
+### 问题描述
+
+S7 验收测试对三层成品 BOM（控制器 → 外壳组件 / 电机总成 / 电路板，三个组件各自再带一层子件）断言展开结果明细条数为 9，实际返回 8，测试 FAIL。
+
+### 错误表现
+
+- `Shouldly.ShouldAssertException : result.Items.Count should be 9 but was 8`，同批的用量与层级断言尚未执行。
+- 其余用量断言（含损耗逐层累乘）经手算核对无差异，说明领域层计算正确，问题在断言口径。
+
+### 问题原因
+
+`BomExpansionService` 返回的 `items` 只装「被展开的子件行」，不含根物料本身（根物料信息单独由 `rootMaterialId` / `rootMaterialCode` 承载）。三层结构实际行数为：L1 三项（外壳组件、电机总成、电路板）+ L2 五项（底板、上盖、定子、转子、芯片）= 8 行。断言时误把根物料也计为一个节点，得到 9。
+
+### 解决方案
+
+- 断言改为 8，并补一条 `MaterialCode` 去重计数断言，防止同物料多路径合并时漏算。
+- 同时补 `IncludeLossRate = false` 的第二组断言，按纯数量抽取对照（外壳 = 1、电路板 = 2、芯片 = 6、上盖 = 1），把「是否乘损耗」两个分支都锁住。
+
+### 涉及模块
+
+- test/Mes.EntityFrameworkCore.Tests/M2/M2S7AcceptanceTests.cs
+
+### 最终结果
+
+已解决。4 条验收测试全部通过（三层展开 + 二级环 + 三级环 + 自引用）。
+
+### 经验总结
+
+- 断言展开结果前先确认口径：根物料是否出现在 `items` 中，`reachedLevel` 是「层数」还是「最大层级号」，这两点每个新写的展开断言都要复核一次。
+- 手算基线写成逐行注释（含公式），再逐项对照明细，只断言总数会把单点算错掩盖过去。
+- 同一份数据分别用「含损耗 / 不含损耗」两种模式断言，能顺带验证 `lossRate` 是真的参与了逐层累乘，而不是被忽略。
+
 *（内容由AI生成，仅供参考）*
