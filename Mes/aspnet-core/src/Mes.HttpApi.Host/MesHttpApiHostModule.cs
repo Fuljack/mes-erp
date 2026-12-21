@@ -313,6 +313,29 @@ public class MesHttpApiHostModule : AbpModule
             [MesDomainErrorCodes.ProcessStep.StepNameRequired] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.ProcessStep.StandardHoursNegative] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.Bom.CircularReference] = HttpStatusCode.BadRequest,
+            // M3 工单（API规范.md §5.3，M3-S4 补录）
+            // 404 资源不存在
+            [MesDomainErrorCodes.WorkOrder.NotFound] = HttpStatusCode.NotFound,
+            // 409 单号冲突 / 状态冲突 / 锁定版本失效
+            [MesDomainErrorCodes.WorkOrder.OrderNoDuplicated] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.WorkOrder.OrderNoImmutable] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.WorkOrder.InvalidStateTransition] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.WorkOrder.BomVersionObsolete] = HttpStatusCode.Conflict,
+            // 400 参数校验 / 业务前置条件不满足
+            [MesDomainErrorCodes.WorkOrder.OrderNoRequired] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.OrderNoTooLong] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.ProductMaterialRequired] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.InvalidPlannedQty] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.InvalidPlannedDateRange] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.InvalidReportQty] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.MaterialNotFound] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.MaterialLineNotFound] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.MaterialDuplicated] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.IssueQtyInvalid] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.IssueItemsRequired] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.StepNotReported] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.OutputBelowThreshold] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.WorkOrder.MaterialNotIssued] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.Querying.InvalidSorting] = HttpStatusCode.BadRequest
         };
 

@@ -1,14 +1,3 @@
----
-AIGC:
-    Label: "1"
-    ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c17ffae2a79a070f1bcd9299fc0fe054_9026576cf6f811f191f5525400f8a581
-    ReservedCode1: g9loelW50Zmf5HNzdftcNu8S+/EsO5/L7NkJIZ34/vwe9CIQ+GYXKPpZ70aLaFrfqyQazecYFP49LVjGFw4ndF5J7DP6PU0y34FeDrF0YgleVqkX4JxI/hGQf67phfTRdBs2dU9HiZpZpOp6knAF8vLClpgmWpw99Ter+5woE61dOIG2keCWCXk4bzE=
-    ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c17ffae2a79a070f1bcd9299fc0fe054_9026576cf6f811f191f5525400f8a581
-    ReservedCode2: g9loelW50Zmf5HNzdftcNu8S+/EsO5/L7NkJIZ34/vwe9CIQ+GYXKPpZ70aLaFrfqyQazecYFP49LVjGFw4ndF5J7DP6PU0y34FeDrF0YgleVqkX4JxI/hGQf67phfTRdBs2dU9HiZpZpOp6knAF8vLClpgmWpw99Ter+5woE61dOIG2keCWCXk4bzE=
----
-
 # MES 系统 API 规范
 
 版本：v3.0｜日期：2026-12-13｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
@@ -31,7 +20,7 @@ AIGC:
 | M4 库存 | `inventory` | 库存台账、出入库流水、盘点调整 | §3 M4 |
 
 - 实体段使用**复数小写连字符**形式：`materials`、`bom-headers`、`work-orders`、`stock-transactions`。
-- 业务动作以「实体 ID + 动词」作为子资源路径，例如 `/api/workorder/work-orders/{id}/release`，不使用 `?action=xxx` 这类查询参数承载写操作。
+- 业务动作以「实体 ID + 动词」作为子资源路径，例如 `/api/app/work-orders/{id}/release`，不使用 `?action=xxx` 这类查询参数承载写操作。
 - 不在 URL 中携带 API 版本号，版本通过 Swagger 文档分组区分，详见 §7。
 
 ### 1.2 请求与响应格式
@@ -620,25 +609,25 @@ POST /api/app/bom-headers/{id}/expand
 - 按 BOM 头 id 展开**不校验生效状态**，允许 `Draft` 试算；`Mes:Bom:NoActiveVersion` 仅在「按产品取生效版本」入口抛出（D-M2-6）。
 - 检测到环形引用立即中断并返回 `400 Mes:Bom:CircularReference`，`message` 中列出环路路径。
 
-### 8.3 M3 生产工单 `/api/workorder`
+### 8.3 M3 生产工单 `/api/app`（D-M3-6 裁定：沿用 D-M2-1 的 ABP 自动 API 前缀）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/workorder/work-orders` | 工单列表，支持 `Filter`、`status`、`lineId`、日期区间 `plannedStartDateFrom/To` |
-| `GET` | `/api/workorder/work-orders/{id}` | 工单详情 |
-| `POST` | `/api/workorder/work-orders` | 创建工单，自动按 BOM 展开生成领料明细 |
-| `GET` | `/api/workorder/work-orders/{id}/materials` | 领料明细（`requiredQty` / `issuedQty` / `remainingQty`） |
-| `POST` | `/api/workorder/work-orders/{id}/release` | 下达：`Created` → `Released` |
-| `POST` | `/api/workorder/work-orders/{id}/issue` | 领料确认：累加 `issuedQty` 并扣减库存 |
-| `POST` | `/api/workorder/work-orders/{id}/report` | 报工：录入工时与产出 |
-| `POST` | `/api/workorder/work-orders/{id}/complete` | 完工入库：`InProgress` → `Completed` |
-| `POST` | `/api/workorder/work-orders/{id}/close` | 归档：`Completed` → `Closed` |
-| `POST` | `/api/workorder/work-orders/{id}/cancel` | 作废：`Created`/`Released` → `Cancelled` |
+| `GET` | `/api/app/work-orders` | 工单列表，支持 `Filter`、`status`、`lineId`、日期区间 `plannedStartDateFrom/To` |
+| `GET` | `/api/app/work-orders/{id}` | 工单详情 |
+| `POST` | `/api/app/work-orders` | 创建工单，自动按 BOM 展开生成领料明细 |
+| `GET` | `/api/app/work-orders/{id}/materials` | 领料明细（`requiredQty` / `issuedQty` / `remainingQty`） |
+| `POST` | `/api/app/work-orders/{id}/release` | 下达：`Created` → `Released` |
+| `POST` | `/api/app/work-orders/{id}/issue` | 领料确认：累加 `issuedQty` 并扣减库存 |
+| `POST` | `/api/app/work-orders/{id}/report` | 报工：录入工时与产出 |
+| `POST` | `/api/app/work-orders/{id}/complete` | 完工入库：`InProgress` → `Completed` |
+| `POST` | `/api/app/work-orders/{id}/close` | 归档：`Completed` → `Closed` |
+| `POST` | `/api/app/work-orders/{id}/cancel` | 作废：`Created`/`Released` → `Cancelled` |
 
 创建工单：
 
 ```json
-POST /api/workorder/work-orders
+POST /api/app/work-orders
 {
   "productMaterialId": "b1d4e7a2-6f3c-4a89-8e21-7c0d9b2a4f13",
   "plannedQty": 100,
@@ -653,7 +642,7 @@ POST /api/workorder/work-orders
 领料确认（可能触发库存并发冲突）：
 
 ```json
-POST /api/workorder/work-orders/{id}/issue
+POST /api/app/work-orders/{id}/issue
 {
   "items": [
     { "materialId": "a1b2c3d4-0001-4000-8000-000000000001", "issuedQty": 100.0000 }
@@ -667,7 +656,7 @@ POST /api/workorder/work-orders/{id}/issue
 报工：
 
 ```json
-POST /api/workorder/work-orders/{id}/report
+POST /api/app/work-orders/{id}/report
 {
   "stepId": null,
   "actualHours": 36.5,
@@ -687,6 +676,31 @@ POST /api/workorder/work-orders/{id}/report
 | 领料已全部核销或审批豁免 | `Mes:WorkOrder:MaterialNotIssued` |
 
 条件满足后在同一 UoW 事务内完成：冲减在制品 → 生成 `InboundRecord` → 增加 `InventoryLedger`（需求文档 §6.3）。`Completed` 状态的工单不可直接删除，撤销走 `Reversal` 反向记录。
+
+### 8.3.1 契约冻结确认（D-M3-7，2026-12-22）
+
+| 方法 | 路径 | 权限点 | 成功码 | 主要业务错误码 |
+|---|---|---|---|---|
+| `GET` | `/api/app/work-orders` | `Mes.WorkOrders` | 200 | 400 `Mes:Querying:InvalidSorting` |
+| `GET` | `/api/app/work-orders/{id}` | `Mes.WorkOrders` | 200 | 404 `Mes:WorkOrder:NotFound` |
+| `GET` | `/api/app/work-orders/{id}/materials` | `Mes.WorkOrders` | 200 | 404 `Mes:WorkOrder:NotFound` |
+| `POST` | `/api/app/work-orders` | `Mes.WorkOrders.Manage` | 201 | 400 `Mes:WorkOrder:ProductMaterialRequired` / `InvalidPlannedQty` / `InvalidPlannedDateRange` / `OrderNoRequired` / `OrderNoTooLong`；409 `Mes:WorkOrder:OrderNoDuplicated`；403 `Mes:Bom:NoActiveVersion` |
+| `POST` | `/api/app/work-orders/{id}/release` | `Mes.WorkOrders.Manage` | 200 | 404 `Mes:WorkOrder:NotFound`；409 `Mes:WorkOrder:InvalidStateTransition` / `Mes:WorkOrder:BomVersionObsolete` |
+| `POST` | `/api/app/work-orders/{id}/cancel` | `Mes.WorkOrders.Manage` | 200 | 404 `Mes:WorkOrder:NotFound`；409 `Mes:WorkOrder:InvalidStateTransition` |
+| `POST` | `/api/app/work-orders/{id}/issue` | `Mes.Production.Execute` | 200 | 400 `Mes:WorkOrder:IssueItemsRequired` / `MaterialLineNotFound` / `IssueQtyInvalid`；404 `Mes:WorkOrder:NotFound` |
+| `POST` | `/api/app/work-orders/{id}/report` | `Mes.WorkOrders.Manage` | 200 | 400 `Mes:WorkOrder:InvalidReportQty`；404 `Mes:WorkOrder:NotFound` / `Mes:ProcessStep:NotFound`；409 `Mes:WorkOrder:InvalidStateTransition` |
+| `POST` | `/api/app/work-orders/{id}/complete` | `Mes.Production.Execute` | 200 | 400 `Mes:WorkOrder:MaterialNotIssued` / `OutputBelowThreshold` / `StepNotReported`；404 `Mes:WorkOrder:NotFound`；409 `Mes:WorkOrder:InvalidStateTransition` |
+| `POST` | `/api/app/work-orders/{id}/close` | `Mes.WorkOrders.Manage` | 200 | 404 `Mes:WorkOrder:NotFound`；409 `Mes:WorkOrder:InvalidStateTransition` |
+
+冻结口径（后续若变更，须先改本文档再改代码，并在 `模块化开发步骤确认.md` 第 10 章登记）：
+
+1. 路径统一 `/api/app/work-orders`：D-M3-2 冻结清单口径，D-M3-6 裁定沿用 D-M2-1 的 ABP 自动 API 前缀，与 M1/M2 已封版路径风格一致。
+2. 动词端点固定 6 个（release / issue / report / complete / close / cancel），不提供 `submit`（D-M3-5）。
+3. 状态机：`Created` → `Released` → `InProgress` → `Completed` → `Closed`；`Created`/`Released` → `Cancelled`。`Released` → `InProgress` 由**首次报工**隐式触发，无独立开工端点。终态 `Closed`/`Cancelled` 不受理任何流转，返回 409。
+4. 领料仅累加 `issuedQty` 且校验不得超过应领量，不触发状态流转，因此该端点不产生 409（D-M3-3）。
+5. 完工前置校验顺序：状态校验（409）→ 领料核销（400 `MaterialNotIssued`）→ 产出阈值 95%（400 `OutputBelowThreshold`）→ 工序报全（400 `StepNotReported`）。
+6. `actualHours` / `actualOutput` 为累计值（需求文档 §12.2）；`progressPercent = actualOutput / plannedQty × 100` 保留 2 位小数，`plannedQty ≤ 0` 时返回 0。多工序重复报工会使累计值超过计划产量，`progressPercent` 可能大于 100，展示层自行截断。
+7. 状态码归属：`NotFound` → 404；`OrderNoDuplicated` / `OrderNoImmutable` / `InvalidStateTransition` / `BomVersionObsolete` → 409；其余工单业务校验 → 400（与 §5.3 表格一致）。
 
 ### 8.4 M4 库存 `/api/inventory`
 
@@ -772,4 +786,3 @@ POST /api/inventory/stock-transactions/adjust
 | §8.2 expand | §11.1 BOM 多级展开算法 |
 | §8.3 工单动作 | §11.2 状态机、§12.1–12.3 工艺联动 |
 | §8.4 库存 | §6.3 完工入库、§11.3 并发扣减 |
-*（内容由AI生成，仅供参考）*

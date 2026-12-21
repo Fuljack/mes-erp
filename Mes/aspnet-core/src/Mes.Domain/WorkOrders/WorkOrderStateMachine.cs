@@ -132,6 +132,8 @@ public static class WorkOrderStateMachine
         {
             throw new BusinessException(MesDomainErrorCodes.WorkOrder.InvalidStateTransition)
                 .WithData("workOrderId", order.Id)
+                .WithData("currentStatus", order.Status.ToString())
+                .WithData("targetStatus", toState.ToString())
                 .WithData("fromState", order.Status.ToString())
                 .WithData("toState", toState.ToString())
                 .WithData("allowedTargets", string.Join(",", GetAllowedTargets(order.Status)))
@@ -142,6 +144,8 @@ public static class WorkOrderStateMachine
         {
             throw new BusinessException(MesDomainErrorCodes.WorkOrder.InvalidStateTransition)
                 .WithData("workOrderId", order.Id)
+                .WithData("currentStatus", order.Status.ToString())
+                .WithData("targetStatus", toState.ToString())
                 .WithData("fromState", order.Status.ToString())
                 .WithData("toState", toState.ToString())
                 .WithData("rule", rule.Description)

@@ -287,6 +287,18 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
             var created = await _workOrderAppService.CreateAsync(
                 NewWorkOrder(product.Id, plannedQty: 10m, orderNo: "WO2026122100041"));
             orderId = created.Id;
+
+            // 未下达（Created）不允许领料。
+            var draftIssueEx = await Should.ThrowAsync<BusinessException>(async () =>
+                await _workOrderAppService.IssueAsync(created.Id, new IssueWorkOrderDto
+                {
+                    Items = new List<IssueWorkOrderItemDto>
+                    {
+                        new() { MaterialId = childId, IssuedQty = 1m }
+                    }
+                }));
+            draftIssueEx.Code.ShouldBe(MesDomainErrorCodes.WorkOrder.InvalidStateTransition);
+
             await _workOrderAppService.ReleaseAsync(created.Id);
         });
 
@@ -303,6 +315,8 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
             var line = issued.Materials.Single();
             line.IssuedQty.ShouldBe(4m);
             line.RemainingQty.ShouldBe(6m);
+            // 按 M3-S0 状态表，领料不触发流转：状态保持 Released，由首次报工进入 InProgress。
+            issued.Status.ShouldBe(WorkOrderStatus.Released);
         });
 
         await WithUnitOfWorkAsync(async () =>

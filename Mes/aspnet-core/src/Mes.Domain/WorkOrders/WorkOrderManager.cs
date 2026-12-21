@@ -189,6 +189,10 @@ public class WorkOrderManager : DomainService
     {
         Check.NotNull(order, nameof(order));
 
+        // 状态校验先于业务前置校验：未进入 InProgress 时直接报状态非法流转，
+        // 避免把"领料未核销/产量不足"这类前置条件问题暴露给尚未开工的工单。
+        WorkOrderStateMachine.EnsureCanTransit(order, WorkOrderStatus.Completed);
+
         if (order.HasUnissuedMaterial())
         {
             var pending = order.Materials
@@ -209,6 +213,7 @@ public class WorkOrderManager : DomainService
                 .WithData("plannedQty", order.PlannedQty)
                 .WithData("actualOutput", order.ActualOutput)
                 .WithData("thresholdQty", threshold)
+                .WithData("threshold", threshold)
                 .WithData("thresholdRate", CompletionOutputThreshold);
         }
 

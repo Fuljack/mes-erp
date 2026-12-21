@@ -21,6 +21,11 @@ namespace Mes.WorkOrders;
 /// 与 <see cref="WorkOrderStateMachine"/> 承担，库存扣减与入库记账按 D-M3-4 留给 M4 阶段。
 /// 端点：列表 / 详情 / 领料明细查询 + CRUD 创建 + release / cancel / close / issue / report / complete 六个动词。
 /// </summary>
+/// <remarks>
+/// 关闭 ABP 自动 API 控制器：工单端点由 <c>Mes.HttpApi/Controllers/WorkOrdersController</c> 显式承载
+/// （路径前缀与动词子路径需按 API规范.md §8.3 冻结口径固定），与 BOM 明细、工序明细保持一致。
+/// </remarks>
+[RemoteService(IsEnabled = false)]
 [Authorize(MesPermissions.WorkOrders.Default)]
 public class WorkOrderAppService : MesAppService, IWorkOrderAppService
 {
@@ -175,8 +180,9 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
     }
 
     /// <summary>
-    /// 领料确认：按明细行累加已领数量，数量口径由聚合根 <c>IssueMaterial</c> 校验
-    /// （必须大于 0 且不得超过剩余应领数量）。M3 阶段只累加数量，库存账务按 D-M3-4 归 M4。
+    /// 领料确认：按明细行累加已领数量，仅 <c>Released</c> / <c>InProgress</c> 可领料，
+    /// 数量口径由聚合根 <c>IssueMaterial</c> 校验（必须大于 0 且不得超过剩余应领数量）。
+    /// 领料不触发状态流转（Released → InProgress 由首次报工触发）；库存账务按 D-M3-4 归 M4。
     /// </summary>
     [Authorize(MesPermissions.Production.Execute)]
     public virtual async Task<WorkOrderDto> IssueAsync(Guid id, IssueWorkOrderDto input)
@@ -188,6 +194,13 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
 
         var order = await GetOrderAsync(id, includeDetails: true);
 
+        if (order.Status != WorkOrderStatus.Released && order.Status != WorkOrderStatus.InProgress)
+        {
+            throw new BusinessException(MesDomainErrorCodes.WorkOrder.InvalidStateTransition)
+                .WithData("currentStatus", order.Status.ToString())
+                .WithData("targetStatus", WorkOrderStatus.InProgress.ToString());
+        }
+
         foreach (var item in input.Items)
         {
             var line = order.FindMaterialByMaterial(item.MaterialId)
@@ -197,6 +210,7 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
             order.IssueMaterial(line.Id, item.IssuedQty);
         }
 
+        // 领料只累加数量，不触发状态流转：Released → InProgress 由首次报工触发（需求文档 §11.2 / M3-S0 状态表）。
         await _workOrderRepository.UpdateAsync(order, autoSave: true);
         return await MapSingleAsync(order);
     }

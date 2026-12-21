@@ -47,6 +47,11 @@ public class ProcessRouteConfiguration : IEntityTypeConfiguration<ProcessRoute>
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        b.Navigation(x => x.Steps).UsePropertyAccessMode(PropertyAccessMode.Field);
+        // 工序是聚合内子实体：报工校验（EnsureStepBelongsToRouteAsync）与完工前置校验
+        // （工序是否全部报工）都依赖 Steps 一并带出。ABP 的 includeDetails 不对集合导航生成 JOIN，
+        // 故与 BomHeader / WorkOrder 保持一致，用 AutoInclude 兜底跨工作单元重新加载。
+        b.Navigation(x => x.Steps)
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .AutoInclude();
     }
 }
