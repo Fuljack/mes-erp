@@ -208,6 +208,71 @@ public static class MesDomainErrorCodes
         public const string MaxLevelInvalid = "Mes:Bom:MaxLevelInvalid";
     }
 
+    /// <summary>生产工单相关错误码（M3 生产工单管理）。</summary>
+    public static class WorkOrder
+    {
+        /// <summary>工单不存在或已删除（404）。</summary>
+        public const string NotFound = "Mes:WorkOrder:NotFound";
+
+        /// <summary>工单号不能为空（400）。</summary>
+        public const string OrderNoRequired = "Mes:WorkOrder:OrderNoRequired";
+
+        /// <summary>工单号长度超出上限（400）。</summary>
+        public const string OrderNoTooLong = "Mes:WorkOrder:OrderNoTooLong";
+
+        /// <summary>工单号在租户内已存在（409）。</summary>
+        public const string OrderNoDuplicated = "Mes:WorkOrder:OrderNoDuplicated";
+
+        /// <summary>工单必须绑定产品物料（400）。</summary>
+        public const string ProductMaterialRequired = "Mes:WorkOrder:ProductMaterialRequired";
+
+        /// <summary>计划产量必须大于 0（400，D-M3 冻结）。</summary>
+        public const string InvalidPlannedQty = "Mes:WorkOrder:InvalidPlannedQty";
+
+        /// <summary>计划结束日期不得早于计划开始日期（400）。</summary>
+        public const string InvalidPlannedDateRange = "Mes:WorkOrder:InvalidPlannedDateRange";
+
+        /// <summary>报工数量非法：合格/不良/报废为负，或报废数超出不良数（400，D-M3-6）。</summary>
+        public const string InvalidReportQty = "Mes:WorkOrder:InvalidReportQty";
+
+        /// <summary>领料明细指定的物料不存在或已删除（400）。</summary>
+        public const string MaterialNotFound = "Mes:WorkOrder:MaterialNotFound";
+
+        /// <summary>领料明细行不存在或已删除（404）。</summary>
+        public const string MaterialLineNotFound = "Mes:WorkOrder:MaterialLineNotFound";
+
+        /// <summary>同一工单同一物料重复展开为多行领料明细（409）。</summary>
+        public const string MaterialDuplicated = "Mes:WorkOrder:MaterialDuplicated";
+
+        /// <summary>领料数量非法：必须大于 0 且不得超过剩余应领数量（400）。</summary>
+        public const string IssueQtyInvalid = "Mes:WorkOrder:IssueQtyInvalid";
+
+        /// <summary>当前状态不允许该操作（409）。</summary>
+        public const string InvalidStateTransition = "Mes:WorkOrder:InvalidStateTransition";
+
+        /// <summary>完工前仍有工序未报工（400）。</summary>
+        public const string StepNotReported = "Mes:WorkOrder:StepNotReported";
+
+        /// <summary>完工前实际产出未达到计划产量阈值（400）。</summary>
+        public const string OutputBelowThreshold = "Mes:WorkOrder:OutputBelowThreshold";
+
+        /// <summary>下达/领料前存在未领料明细（400）。</summary>
+        public const string MaterialNotIssued = "Mes:WorkOrder:MaterialNotIssued";
+
+        /// <summary>工单锁定的 BOM 版本已不是生效版本（409，D-M3-3）。</summary>
+        public const string BomVersionObsolete = "Mes:WorkOrder:BomVersionObsolete";
+    }
+
+    /// <summary>单据序列相关错误码（M3 单号生成）。</summary>
+    public static class Document
+    {
+        /// <summary>单据类型不能为空（400）。</summary>
+        public const string DocTypeRequired = "Mes:Document:DocTypeRequired";
+
+        /// <summary>单据序列号生成失败，请重试（500，D-M3-7 原子自增）。</summary>
+        public const string NumberGenerationFailed = "Mes:Document:NumberGenerationFailed";
+    }
+
     /// <summary>通用查询参数错误码（列表查询 Sorting / 分页口径，API规范.md §4.2）。</summary>
     public static class Querying
     {

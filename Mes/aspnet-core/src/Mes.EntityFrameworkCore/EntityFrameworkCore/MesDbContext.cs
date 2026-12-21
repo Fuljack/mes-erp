@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Mes.Boms;
+using Mes.Documents;
 using Mes.EntityFrameworkCore.Conventions;
 using Mes.EntityFrameworkCore.EntityConfigurations;
 using Mes.Materials;
@@ -7,6 +8,7 @@ using Mes.ProcessRoutes;
 using Mes.ProductionLines;
 using Mes.Warehouses;
 using Mes.Workshops;
+using Mes.WorkOrders;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.BackgroundJobs.EntityFrameworkCore;
 using Volo.Abp.Data;
@@ -41,6 +43,12 @@ public class MesDbContext :
     /* M2 BOM 管理：一个聚合根（BomHeader）+ 聚合内子实体（BomLine） */
     public DbSet<BomHeader> BomHeaders { get; set; }
     public DbSet<BomLine> BomLines { get; set; }
+
+    /* M3 生产工单管理：一个聚合根（WorkOrder）+ 两个聚合内子实体 + 单据序列 */
+    public DbSet<WorkOrder> WorkOrders { get; set; }
+    public DbSet<WorkOrderMaterial> WorkOrderMaterials { get; set; }
+    public DbSet<WorkOrderReport> WorkOrderReports { get; set; }
+    public DbSet<DocumentSequence> DocumentSequences { get; set; }
 
     #region Entities from the modules
 
@@ -102,6 +110,12 @@ public class MesDbContext :
         /* M2 BOM 管理：两张业务表的 FluentAPI 配置 */
         builder.ApplyConfiguration(new BomHeaderConfiguration());
         builder.ApplyConfiguration(new BomLineConfiguration());
+
+        /* M3 生产工单管理：三张工单表 + 单据序列表的 FluentAPI 配置 */
+        builder.ApplyConfiguration(new WorkOrderConfiguration());
+        builder.ApplyConfiguration(new WorkOrderMaterialConfiguration());
+        builder.ApplyConfiguration(new WorkOrderReportConfiguration());
+        builder.ApplyConfiguration(new DocumentSequenceConfiguration());
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
