@@ -61,11 +61,12 @@ public class BomExpansionResult
 /// <summary>展开结果中的单条物料用量（用量已按 4 位小数取整，与 numeric(18,4) 对齐）。</summary>
 public class BomExpansionItem
 {
-    public BomExpansionItem(Guid materialId, int level, decimal totalUsage)
+    public BomExpansionItem(Guid materialId, int level, decimal totalUsage, Guid sourceBomLineId = default)
     {
         MaterialId = materialId;
         Level = level;
         TotalUsage = totalUsage;
+        SourceBomLineId = sourceBomLineId;
     }
 
     /// <summary>子件物料 ID。</summary>
@@ -76,4 +77,11 @@ public class BomExpansionItem
 
     /// <summary>汇总用量：Σ(各分支 quantity 连乘) × Π(1 + lossRate)（D-M2-4）。</summary>
     public decimal TotalUsage { get; }
+
+    /// <summary>
+    /// 该物料首次计入（最浅层级分支）所对应的 BOM 明细行 ID（M3-S2）。
+    /// 工单领料明细的 bom_line_id 非空且需可溯源，故展开结果必须回带来源行；
+    /// 用手工构造的 <see cref="BomExpansionItem"/> 可能为 <see cref="Guid.Empty"/>。
+    /// </summary>
+    public Guid SourceBomLineId { get; }
 }

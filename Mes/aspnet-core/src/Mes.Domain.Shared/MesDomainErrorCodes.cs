@@ -223,6 +223,9 @@ public static class MesDomainErrorCodes
         /// <summary>工单号在租户内已存在（409）。</summary>
         public const string OrderNoDuplicated = "Mes:WorkOrder:OrderNoDuplicated";
 
+        /// <summary>工单号一经生成即永久不可变，创建后再改号被拒（409，A3 / T-DOC-04）。</summary>
+        public const string OrderNoImmutable = "Mes:WorkOrder:OrderNoImmutable";
+
         /// <summary>工单必须绑定产品物料（400）。</summary>
         public const string ProductMaterialRequired = "Mes:WorkOrder:ProductMaterialRequired";
 

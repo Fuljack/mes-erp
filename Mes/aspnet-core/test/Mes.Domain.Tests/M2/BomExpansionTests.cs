@@ -9,6 +9,7 @@ using Mes.M1;
 using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.Warehouses;
+using Mes.WorkOrders;
 using NSubstitute;
 using Shouldly;
 using Volo.Abp;
@@ -556,7 +557,7 @@ public class BomExpansionTests
         };
 
     private MaterialManager CreateMaterialManager()
-        => new(_materialRepository, _warehouseRepository, _processRouteRepository, _bomHeaderRepository)
+        => new(_materialRepository, _warehouseRepository, _processRouteRepository, _bomHeaderRepository, Substitute.For<IRepository<WorkOrder, Guid>>())
         {
             LazyServiceProvider = new FakeLazyServiceProvider()
         };

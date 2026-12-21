@@ -85,7 +85,11 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = WorkOrderStatus.Created;
     }
 
-    /// <summary>修改工单号，不允许为空且不超过 32 字符。</summary>
+    /// <summary>
+    /// 设置工单号，不允许为空且不超过 32 字符。
+    /// 编号一经生成即永久不可变（A3 / T-DOC-04）：重复设置同一值幂等通过，改为不同值抛
+    /// <see cref="MesDomainErrorCodes.WorkOrder.OrderNoImmutable"/>。
+    /// </summary>
     public virtual void ChangeOrderNo(string orderNo)
     {
         if (string.IsNullOrWhiteSpace(orderNo))
@@ -99,6 +103,13 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MesDomainErrorCodes.WorkOrder.OrderNoTooLong)
                 .WithData("maxLength", OrderNoMaxLength)
                 .WithData("actualLength", trimmed.Length);
+        }
+
+        if (!string.IsNullOrEmpty(OrderNo) && !string.Equals(OrderNo, trimmed, StringComparison.Ordinal))
+        {
+            throw new BusinessException(MesDomainErrorCodes.WorkOrder.OrderNoImmutable)
+                .WithData("orderNo", OrderNo)
+                .WithData("targetOrderNo", trimmed);
         }
 
         OrderNo = trimmed;

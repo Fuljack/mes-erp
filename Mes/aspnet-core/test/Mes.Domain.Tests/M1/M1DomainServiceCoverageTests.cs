@@ -9,6 +9,7 @@ using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
 using Mes.Warehouses;
+using Mes.WorkOrders;
 using Mes.Workshops;
 using NSubstitute;
 using Shouldly;
@@ -579,7 +580,7 @@ public class M1DomainServiceCoverageTests
     // ---------- 构造领域服务 ----------
 
     private MaterialManager CreateMaterialManager()
-        => new(_materialRepository, _warehouseRepository, _processRouteRepository, Substitute.For<IRepository<BomHeader, Guid>>())
+        => new(_materialRepository, _warehouseRepository, _processRouteRepository, Substitute.For<IRepository<BomHeader, Guid>>(), Substitute.For<IRepository<WorkOrder, Guid>>())
         {
             LazyServiceProvider = new FakeLazyServiceProvider()
         };

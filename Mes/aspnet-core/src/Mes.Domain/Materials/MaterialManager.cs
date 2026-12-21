@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Mes.Boms;
 using Mes.ProcessRoutes;
 using Mes.Warehouses;
+using Mes.WorkOrders;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
@@ -21,17 +22,20 @@ public class MaterialManager : DomainService
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
     private readonly IRepository<ProcessRoute, Guid> _processRouteRepository;
     private readonly IRepository<BomHeader, Guid> _bomHeaderRepository;
+    private readonly IRepository<WorkOrder, Guid> _workOrderRepository;
 
     public MaterialManager(
         IRepository<Material, Guid> materialRepository,
         IRepository<Warehouse, Guid> warehouseRepository,
         IRepository<ProcessRoute, Guid> processRouteRepository,
-        IRepository<BomHeader, Guid> bomHeaderRepository)
+        IRepository<BomHeader, Guid> bomHeaderRepository,
+        IRepository<WorkOrder, Guid> workOrderRepository)
     {
         _materialRepository = materialRepository;
         _warehouseRepository = warehouseRepository;
         _processRouteRepository = processRouteRepository;
         _bomHeaderRepository = bomHeaderRepository;
+        _workOrderRepository = workOrderRepository;
     }
 
     /// <summary>
@@ -133,7 +137,8 @@ public class MaterialManager : DomainService
     /// <summary>
     /// 删除前校验物料是否被引用（M1-S2 单一出口）。
     /// 已接入：工艺路线 product_material_id（M1-S2）、BOM 头 product_material_id 与 BOM 明细
-    /// child_material_id（M2-S2 回补，回归 1.1.10）。工单（M3）引用检查待 M3 落地后追加到本方法。
+    /// child_material_id（M2-S2 回补）、工单 product_material_id 与工单领料明细 material_id
+    /// （M3-S2 回补，回归 1.1.10）。
     /// </summary>
     public virtual async Task EnsureCanBeDeletedAsync(Material material)
     {
@@ -163,6 +168,26 @@ public class MaterialManager : DomainService
             throw new BusinessException(MesDomainErrorCodes.Material.InUse)
                 .WithData("code", material.Code)
                 .WithData("referencedBy", "BomLine.ChildMaterialId");
+        }
+
+        // 作为工单产品被引用
+        var referencedAsWorkOrderProduct = await _workOrderRepository.FindAsync(
+            w => w.ProductMaterialId == material.Id) != null;
+        if (referencedAsWorkOrderProduct)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.InUse)
+                .WithData("code", material.Code)
+                .WithData("referencedBy", "WorkOrder.ProductMaterialId");
+        }
+
+        // 作为工单领料明细物料被引用
+        var referencedByWorkOrderMaterial = await _workOrderRepository.FindAsync(
+            w => w.Materials.Any(m => m.MaterialId == material.Id)) != null;
+        if (referencedByWorkOrderMaterial)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.InUse)
+                .WithData("code", material.Code)
+                .WithData("referencedBy", "WorkOrderMaterial.MaterialId");
         }
     }
 

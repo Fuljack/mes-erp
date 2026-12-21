@@ -43,7 +43,7 @@ public class BomExpansionService : DomainService
         Check.NotNull(root, nameof(root));
 
         var levelLimit = BomManager.NormalizeMaxLevel(maxLevel);
-        var aggregated = new Dictionary<Guid, (int Level, decimal Usage)>();
+        var aggregated = new Dictionary<Guid, (int Level, decimal Usage, Guid SourceLineId)>();
         var headerCache = new Dictionary<Guid, IReadOnlyList<BomLine>>();
         var maxLevelReached = false;
         var reachedLevel = 0;
@@ -65,7 +65,8 @@ public class BomExpansionService : DomainService
                 line.ChildMaterialId,
                 1,
                 ApplyLine(line, 1m, includeLossRate),
-                rootAncestors));
+                rootAncestors,
+                line.Id));
         }
 
         while (queue.Count > 0)
@@ -74,11 +75,15 @@ public class BomExpansionService : DomainService
 
             if (aggregated.TryGetValue(node.MaterialId, out var existing))
             {
-                aggregated[node.MaterialId] = (Math.Min(existing.Level, node.Level), existing.Usage + node.Factor);
+                // BFS 保证先入队的层级更浅，来源行取首次计入（最浅分支）那条，供工单明细溯源。
+                aggregated[node.MaterialId] = (
+                    Math.Min(existing.Level, node.Level),
+                    existing.Usage + node.Factor,
+                    existing.SourceLineId);
             }
             else
             {
-                aggregated[node.MaterialId] = (node.Level, node.Factor);
+                aggregated[node.MaterialId] = (node.Level, node.Factor, node.SourceLineId);
             }
 
             reachedLevel = Math.Max(reachedLevel, node.Level);
@@ -120,7 +125,8 @@ public class BomExpansionService : DomainService
                     child.ChildMaterialId,
                     node.Level + 1,
                     ApplyLine(child, node.Factor, includeLossRate),
-                    path));
+                    path,
+                    child.Id));
             }
         }
 
@@ -130,7 +136,8 @@ public class BomExpansionService : DomainService
             .Select(kv => new BomExpansionItem(
                 kv.Key,
                 kv.Value.Level,
-                Math.Round(kv.Value.Usage, 4, MidpointRounding.AwayFromZero)))
+                Math.Round(kv.Value.Usage, 4, MidpointRounding.AwayFromZero),
+                kv.Value.SourceLineId))
             .ToList();
 
         return new BomExpansionResult(
@@ -184,15 +191,16 @@ public class BomExpansionService : DomainService
         return (lines, false);
     }
 
-    /// <summary>BFS 队列节点：物料、层级、累计用量系数、祖先链（自根起）。</summary>
+    /// <summary>BFS 队列节点：物料、层级、累计用量系数、祖先链（自根起）、来源 BOM 明细行。</summary>
     private sealed class ExpandNode
     {
-        public ExpandNode(Guid materialId, int level, decimal factor, List<Guid> ancestors)
+        public ExpandNode(Guid materialId, int level, decimal factor, List<Guid> ancestors, Guid sourceLineId)
         {
             MaterialId = materialId;
             Level = level;
             Factor = factor;
             Ancestors = ancestors;
+            SourceLineId = sourceLineId;
         }
 
         public Guid MaterialId { get; }
@@ -202,5 +210,8 @@ public class BomExpansionService : DomainService
         public decimal Factor { get; }
 
         public List<Guid> Ancestors { get; }
+
+        /// <summary>取该节点所用的 BOM 明细行 ID，供展开结果回带溯源（M3-S2 工单明细）。</summary>
+        public Guid SourceLineId { get; }
     }
 }
