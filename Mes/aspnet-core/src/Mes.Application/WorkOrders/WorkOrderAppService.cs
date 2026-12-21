@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Mes.Boms;
+using Mes.Materials;
+using Mes.ProductionLines;
+using Mes.ProcessRoutes;
+using Mes.Common;
+using Mes.Permissions;
+using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
+using Volo.Abp.Application.Dtos;
+using Volo.Abp.Domain.Repositories;
+
+namespace Mes.WorkOrders;
+
+/// <summary>
+/// 生产工单应用服务（M3-S3）。
+/// 职责边界：本层只做编排与校验，状态流转与数量规则全部由 <see cref="WorkOrderManager"/>
+/// 与 <see cref="WorkOrderStateMachine"/> 承担，库存扣减与入库记账按 D-M3-4 留给 M4 阶段。
+/// 端点：列表 / 详情 / 领料明细查询 + CRUD 创建 + release / cancel / close / issue / report / complete 六个动词。
+/// </summary>
+[Authorize(MesPermissions.WorkOrders.Default)]
+public class WorkOrderAppService : MesAppService, IWorkOrderAppService
+{
+    private readonly IRepository<WorkOrder, Guid> _workOrderRepository;
+    private readonly IRepository<Material, Guid> _materialRepository;
+    private readonly IRepository<ProductionLine, Guid> _productionLineRepository;
+    private readonly IRepository<ProcessRoute, Guid> _processRouteRepository;
+    private readonly IRepository<BomHeader, Guid> _bomHeaderRepository;
+    private readonly WorkOrderManager _workOrderManager;
+    private readonly MesApplicationMappers _mappers;
+
+    public WorkOrderAppService(
+        IRepository<WorkOrder, Guid> workOrderRepository,
+        IRepository<Material, Guid> materialRepository,
+        IRepository<ProductionLine, Guid> productionLineRepository,
+        IRepository<ProcessRoute, Guid> processRouteRepository,
+        IRepository<BomHeader, Guid> bomHeaderRepository,
+        WorkOrderManager workOrderManager,
+        MesApplicationMappers mappers)
+    {
+        _workOrderRepository = workOrderRepository;
+        _materialRepository = materialRepository;
+        _productionLineRepository = productionLineRepository;
+        _processRouteRepository = processRouteRepository;
+        _bomHeaderRepository = bomHeaderRepository;
+        _workOrderManager = workOrderManager;
+        _mappers = mappers;
+    }
+
+    /// <summary>
+    /// 工单分页列表。支持按工单号 / 产品物料编码名称模糊过滤、按状态与产线精确过滤、
+    /// 按计划开始日期区间过滤；排序字段白名单见 <see cref="ApplySorting"/>，缺省按创建时间倒序。
+    /// </summary>
+    public virtual async Task<PagedResultDto<WorkOrderDto>> GetListAsync(GetWorkOrdersInput input)
+    {
+        var (skipCount, maxResultCount) = MesQuerying.NormalizePaging(input);
+        var query = await _workOrderRepository.GetQueryableAsync();
+
+        var filter = MesQuerying.NormalizeFilter(input.Filter);
+        if (filter != null)
+        {
+            var matchedMaterialIds = await FindMaterialIdsAsync(filter);
+            query = query.Where(order =>
+                order.OrderNo.ToLower().Contains(filter) ||
+                matchedMaterialIds.Contains(order.ProductMaterialId));
+        }
+
+        if (input.Status.HasValue)
+        {
+            query = query.Where(order => order.Status == input.Status.Value);
+        }
+
+        if (input.LineId.HasValue)
+        {
+            query = query.Where(order => order.AssignedLineId == input.LineId.Value);
+        }
+
+        if (input.PlannedStartDateFrom.HasValue)
+        {
+            var from = input.PlannedStartDateFrom.Value.Date;
+            query = query.Where(order => order.PlannedStartDate >= from);
+        }
+
+        if (input.PlannedStartDateTo.HasValue)
+        {
+            var to = input.PlannedStartDateTo.Value.Date.AddDays(1);
+            query = query.Where(order => order.PlannedStartDate < to);
+        }
+
+        var totalCount = await _workOrderRepository.AsyncExecuter.CountAsync(query);
+
+        var rows = await _workOrderRepository.AsyncExecuter.ToListAsync(
+            ApplySorting(query, input.Sorting).Skip(skipCount).Take(maxResultCount));
+
+        var items = await MapOrdersAsync(rows, includeDetails: false);
+        return new PagedResultDto<WorkOrderDto>(totalCount, items);
+    }
+
+    /// <summary>工单详情，含领料明细与报工记录。</summary>
+    public virtual async Task<WorkOrderDto> GetAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        var items = await MapOrdersAsync(new[] { order }, includeDetails: true);
+        return items[0];
+    }
+
+    /// <summary>工单领料明细（创建时按生效 BOM 版本展开的结果 + 已领数量）。</summary>
+    public virtual async Task<List<WorkOrderMaterialDto>> GetMaterialsAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        var materials = await _materialRepository.LoadMaterialsAsync(order.Materials.Select(line => line.MaterialId));
+        return order.Materials
+            .Select(line => MapMaterial(line, materials))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 创建工单。按 D-M3-3 在创建时锁定当前生效 BOM 版本（<c>bom_header_id</c>）并展开领料明细；
+    /// 工单号缺省由单据编号规则生成（<c>WO</c> + yyyyMMdd + 5 位流水）。
+    /// </summary>
+    [Authorize(MesPermissions.WorkOrders.Manage)]
+    public virtual async Task<WorkOrderDto> CreateAsync(CreateWorkOrderDto input)
+    {
+        var order = await _workOrderManager.CreateAsync(
+            input.ProductMaterialId,
+            input.PlannedQty,
+            input.PlannedStartDate,
+            input.PlannedEndDate,
+            routeId: input.RouteId,
+            orderNo: input.OrderNo);
+
+        // WorkOrderManager.CreateAsync 内部已完成落库（含领料明细），此处不可重复 Insert；
+        // 指定产线属应用层补充信息，走 Update 落库。
+        if (input.AssignedLineId.HasValue)
+        {
+            order.AssignLine(input.AssignedLineId);
+            order = await _workOrderRepository.UpdateAsync(order, autoSave: true);
+        }
+
+        var items = await MapOrdersAsync(new[] { order }, includeDetails: true);
+        return items[0];
+    }
+
+    /// <summary>
+    /// 下达工单：Created → Released。下达前按 D-M3-3 复核创建时锁定的 BOM 版本仍为 Approved，
+    /// 否则抛 <c>Mes:WorkOrder:BomVersionObsolete</c>。
+    /// </summary>
+    [Authorize(MesPermissions.WorkOrders.Manage)]
+    public virtual async Task<WorkOrderDto> ReleaseAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        order = await _workOrderManager.ReleaseAsync(order);
+        return await MapSingleAsync(order);
+    }
+
+    /// <summary>取消工单：Created / Released → Cancelled（终态）。已完工工单请走冲销流程。</summary>
+    [Authorize(MesPermissions.WorkOrders.Manage)]
+    public virtual async Task<WorkOrderDto> CancelAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        order = await _workOrderManager.CancelAsync(order);
+        return await MapSingleAsync(order);
+    }
+
+    /// <summary>关闭工单：Completed → Closed（终态归档）。</summary>
+    [Authorize(MesPermissions.WorkOrders.Manage)]
+    public virtual async Task<WorkOrderDto> CloseAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        order = await _workOrderManager.CloseAsync(order);
+        return await MapSingleAsync(order);
+    }
+
+    /// <summary>
+    /// 领料确认：按明细行累加已领数量，数量口径由聚合根 <c>IssueMaterial</c> 校验
+    /// （必须大于 0 且不得超过剩余应领数量）。M3 阶段只累加数量，库存账务按 D-M3-4 归 M4。
+    /// </summary>
+    [Authorize(MesPermissions.Production.Execute)]
+    public virtual async Task<WorkOrderDto> IssueAsync(Guid id, IssueWorkOrderDto input)
+    {
+        if (input.Items == null || input.Items.Count == 0)
+        {
+            throw new BusinessException(MesDomainErrorCodes.WorkOrder.IssueItemsRequired);
+        }
+
+        var order = await GetOrderAsync(id, includeDetails: true);
+
+        foreach (var item in input.Items)
+        {
+            var line = order.FindMaterialByMaterial(item.MaterialId)
+                       ?? throw new BusinessException(MesDomainErrorCodes.WorkOrder.MaterialLineNotFound)
+                           .WithData("materialId", item.MaterialId);
+
+            order.IssueMaterial(line.Id, item.IssuedQty);
+        }
+
+        await _workOrderRepository.UpdateAsync(order, autoSave: true);
+        return await MapSingleAsync(order);
+    }
+
+    /// <summary>
+    /// 报工：按工序或按工单整体归集工时与产量，累计写回 <c>ActualHours</c> / <c>ActualOutput</c>；
+    /// 首次报工成功后工单自动由 Released 进入 InProgress（状态机承接，非法状态抛 InvalidStateTransition）。
+    /// 进度按 <c>ActualOutput / PlannedQty</c> 回写计算，不落库冗余列。
+    /// </summary>
+    [Authorize(MesPermissions.WorkOrders.Manage)]
+    public virtual async Task<WorkOrderDto> ReportAsync(Guid id, ReportWorkOrderDto input)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+
+        if (order.Status != WorkOrderStatus.Released && order.Status != WorkOrderStatus.InProgress)
+        {
+            throw new BusinessException(MesDomainErrorCodes.WorkOrder.InvalidStateTransition)
+                .WithData("currentStatus", order.Status.ToString())
+                .WithData("targetStatus", WorkOrderStatus.InProgress.ToString());
+        }
+
+        if (input.StepId.HasValue)
+        {
+            await EnsureStepBelongsToRouteAsync(order, input.StepId.Value);
+        }
+
+        order.AddReport(
+            GuidGenerator.Create(),
+            input.StepId,
+            input.ActualHours,
+            input.QualifiedQty,
+            input.DefectiveQty,
+            input.ScrapQty,
+            input.ReporterId ?? CurrentUser.Id,
+            input.ReportTime ?? Clock.Now);
+
+        order = order.Status == WorkOrderStatus.Released
+            ? await _workOrderManager.StartAsync(order)
+            : await _workOrderRepository.UpdateAsync(order, autoSave: true);
+
+        return await MapSingleAsync(order);
+    }
+
+    /// <summary>
+    /// 完工入库前置校验：所有工序已报工 + 实际产出达到计划产量 95% + 领料全部核销
+    /// （InProgress → Completed）。库存冲减与入库记账按 D-M3-4 归 M4。
+    /// </summary>
+    [Authorize(MesPermissions.Production.Execute)]
+    public virtual async Task<WorkOrderDto> CompleteAsync(Guid id)
+    {
+        var order = await GetOrderAsync(id, includeDetails: true);
+        order = await _workOrderManager.CompleteAsync(order);
+        return await MapSingleAsync(order);
+    }
+
+    private async Task<WorkOrder> GetOrderAsync(Guid id, bool includeDetails)
+    {
+        var order = await _workOrderRepository.FindAsync(id, includeDetails: includeDetails);
+        if (order == null)
+        {
+            throw new BusinessException(MesDomainErrorCodes.WorkOrder.NotFound).WithData("id", id);
+        }
+
+        return order;
+    }
+
+    /// <summary>校验报工工序属于工单绑定的工艺路线，未绑定路线或工序不存在一律按工序不存在处理。</summary>
+    private async Task EnsureStepBelongsToRouteAsync(WorkOrder order, Guid stepId)
+    {
+        if (!order.RouteId.HasValue)
+        {
+            throw new BusinessException(MesDomainErrorCodes.ProcessStep.NotFound).WithData("stepId", stepId);
+        }
+
+        var routes = await _processRouteRepository.LoadRoutesAsync(new[] { order.RouteId });
+        if (!routes.TryGetValue(order.RouteId.Value, out var route) || route.FindStep(stepId) == null)
+        {
+            throw new BusinessException(MesDomainErrorCodes.ProcessStep.NotFound).WithData("stepId", stepId);
+        }
+    }
+
+    /// <summary>按物料编码 / 名称模糊命中物料 ID，用于列表过滤条件（与工单号过滤同层拼接）。</summary>
+    private async Task<List<Guid>> FindMaterialIdsAsync(string filter)
+    {
+        var query = await _materialRepository.GetQueryableAsync();
+        return await _materialRepository.AsyncExecuter.ToListAsync(
+            query.Where(material => material.Code.ToLower().Contains(filter) ||
+                                    material.Name.ToLower().Contains(filter))
+                .Select(material => material.Id));
+    }
+
+    /// <summary>
+    /// 排序字段白名单：orderNo / status / plannedQty / plannedStartDate / plannedEndDate /
+    /// actualHours / actualOutput / creationTime，命中白名单外字段抛 <c>Mes:Querying:InvalidSorting</c>。
+    /// </summary>
+    private static IQueryable<WorkOrder> ApplySorting(IQueryable<WorkOrder> query, string? sorting)
+    {
+        IOrderedQueryable<WorkOrder>? ordered = null;
+
+        foreach (var (field, descending) in MesQuerying.ParseSorting(sorting))
+        {
+            ordered = field.ToLowerInvariant() switch
+            {
+                "orderno" => query.ApplyOrder(ordered, order => order.OrderNo, descending),
+                "status" => query.ApplyOrder(ordered, order => order.Status, descending),
+                "plannedqty" => query.ApplyOrder(ordered, order => order.PlannedQty, descending),
+                "plannedstartdate" => query.ApplyOrder(ordered, order => order.PlannedStartDate, descending),
+                "plannedenddate" => query.ApplyOrder(ordered, order => order.PlannedEndDate, descending),
+                "actualhours" => query.ApplyOrder(ordered, order => order.ActualHours, descending),
+                "actualoutput" => query.ApplyOrder(ordered, order => order.ActualOutput, descending),
+                "creationtime" => query.ApplyOrder(ordered, order => order.CreationTime, descending),
+                _ => throw MesQuerying.InvalidSorting(field)
+            };
+        }
+
+        return ordered ?? query.ApplyOrder(null, order => order.CreationTime, descending: true);
+    }
+
+    private async Task<WorkOrderDto> MapSingleAsync(WorkOrder order)
+    {
+        var items = await MapOrdersAsync(new[] { order }, includeDetails: true);
+        return items[0];
+    }
+
+    /// <summary>批量映射工单 DTO：一次批量查库补齐产品物料、BOM 版本号、路线与产线名称。</summary>
+    private async Task<List<WorkOrderDto>> MapOrdersAsync(IReadOnlyList<WorkOrder> orders, bool includeDetails)
+    {
+        if (orders.Count == 0)
+        {
+            return new List<WorkOrderDto>();
+        }
+
+        var materialIds = orders.Select(order => order.ProductMaterialId)
+            .Concat(orders.SelectMany(order => order.Materials).Select(line => line.MaterialId))
+            .Distinct()
+            .ToList();
+
+        var materials = await _materialRepository.LoadMaterialsAsync(materialIds);
+        var lines = await _productionLineRepository.LoadProductionLinesAsync(orders.Select(order => order.AssignedLineId));
+        var routes = await _processRouteRepository.LoadRoutesAsync(orders.Select(order => order.RouteId));
+        var bomHeaders = await _bomHeaderRepository.LoadBomHeadersAsync(orders.Select(order => order.BomHeaderId));
+
+        return orders.Select(order => MapOrder(order, materials, lines, routes, bomHeaders, includeDetails)).ToList();
+    }
+
+    private WorkOrderDto MapOrder(
+        WorkOrder order,
+        IReadOnlyDictionary<Guid, Material> materials,
+        IReadOnlyDictionary<Guid, ProductionLine> lines,
+        IReadOnlyDictionary<Guid, ProcessRoute> routes,
+        IReadOnlyDictionary<Guid, BomHeader> bomHeaders,
+        bool includeDetails)
+    {
+        var dto = _mappers.MapToWorkOrderDto(order);
+
+        dto.CreationTime = order.CreationTime;
+        dto.MaterialCount = order.Materials.Count;
+        dto.ReportCount = order.Reports.Count;
+        dto.ProgressPercent = CalculateProgress(order);
+
+        if (materials.TryGetValue(order.ProductMaterialId, out var product))
+        {
+            dto.ProductMaterialCode = product.Code;
+            dto.ProductMaterialName = product.Name;
+        }
+
+        if (bomHeaders.TryGetValue(order.BomHeaderId, out var bomHeader))
+        {
+            dto.BomVersionNo = bomHeader.VersionNo;
+        }
+
+        if (order.AssignedLineId.HasValue && lines.TryGetValue(order.AssignedLineId.Value, out var line))
+        {
+            dto.AssignedLineName = line.Name;
+        }
+
+        routes.TryGetValue(order.RouteId ?? Guid.Empty, out var route);
+        dto.RouteName = route?.Name;
+
+        if (!includeDetails)
+        {
+            dto.Materials = new List<WorkOrderMaterialDto>();
+            dto.Reports = new List<WorkOrderReportDto>();
+            return dto;
+        }
+
+        dto.Materials = order.Materials
+            .Select(material => MapMaterial(material, materials))
+            .ToList();
+
+        var stepNames = route?.Steps.ToDictionary(step => step.Id, step => step.StepName)
+                        ?? new Dictionary<Guid, string>();
+
+        dto.Reports = order.Reports
+            .OrderBy(report => report.ReportTime)
+            .Select(report =>
+            {
+                var reportDto = _mappers.MapToWorkOrderReportDto(report);
+                if (report.StepId.HasValue && stepNames.TryGetValue(report.StepId.Value, out var stepName))
+                {
+                    reportDto.StepName = stepName;
+                }
+
+                return reportDto;
+            })
+            .ToList();
+
+        return dto;
+    }
+
+    private WorkOrderMaterialDto MapMaterial(
+        WorkOrderMaterial material,
+        IReadOnlyDictionary<Guid, Material> materials)
+    {
+        var dto = _mappers.MapToWorkOrderMaterialDto(material);
+
+        if (materials.TryGetValue(material.MaterialId, out var item))
+        {
+            dto.MaterialCode = item.Code;
+            dto.MaterialName = item.Name;
+            dto.MaterialUnit = item.Unit;
+        }
+
+        return dto;
+    }
+
+    /// <summary>工单进度百分比：实际产出 / 计划产量，保留 2 位小数；计划产量非正时按 0 处理。</summary>
+    private static decimal CalculateProgress(WorkOrder order)
+    {
+        if (order.PlannedQty <= 0)
+        {
+            return 0m;
+        }
+
+        return Math.Round(order.ActualOutput * 100m / order.PlannedQty, 2, MidpointRounding.AwayFromZero);
+    }
+}

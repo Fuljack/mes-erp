@@ -3,6 +3,7 @@ using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
 using Mes.Warehouses;
+using Mes.WorkOrders;
 using Mes.Workshops;
 using Riok.Mapperly.Abstractions;
 using Volo.Abp.Mapperly;
@@ -48,4 +49,27 @@ public partial class MesApplicationMappers
     [MapperIgnoreTarget(nameof(BomLineDto.ChildMaterialName))]
     [MapperIgnoreTarget(nameof(BomLineDto.ChildMaterialUnit))]
     public partial BomLineDto MapToBomLineDto(BomLine bomLine);
+
+    /// <summary>工单实体映射为工单 DTO（物料/路线/产线冗余字段与明细集合由应用层填充）。</summary>
+    [MapperIgnoreTarget(nameof(WorkOrderDto.ProductMaterialCode))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.ProductMaterialName))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.BomVersionNo))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.RouteName))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.AssignedLineName))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.ProgressPercent))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.MaterialCount))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.ReportCount))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.Materials))]
+    [MapperIgnoreTarget(nameof(WorkOrderDto.Reports))]
+    public partial WorkOrderDto MapToWorkOrderDto(WorkOrder workOrder);
+
+    /// <summary>工单领料明细映射为明细 DTO（物料冗余字段由应用层填充）。</summary>
+    [MapperIgnoreTarget(nameof(WorkOrderMaterialDto.MaterialCode))]
+    [MapperIgnoreTarget(nameof(WorkOrderMaterialDto.MaterialName))]
+    [MapperIgnoreTarget(nameof(WorkOrderMaterialDto.MaterialUnit))]
+    public partial WorkOrderMaterialDto MapToWorkOrderMaterialDto(WorkOrderMaterial material);
+
+    /// <summary>报工记录映射为报工 DTO（工序名称由应用层按路线补齐）。</summary>
+    [MapperIgnoreTarget(nameof(WorkOrderReportDto.StepName))]
+    public partial WorkOrderReportDto MapToWorkOrderReportDto(WorkOrderReport report);
 }

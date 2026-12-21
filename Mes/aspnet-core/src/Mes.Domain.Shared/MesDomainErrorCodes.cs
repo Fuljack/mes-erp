@@ -250,6 +250,9 @@ public static class MesDomainErrorCodes
         /// <summary>领料数量非法：必须大于 0 且不得超过剩余应领数量（400）。</summary>
         public const string IssueQtyInvalid = "Mes:WorkOrder:IssueQtyInvalid";
 
+        /// <summary>D19：领料确认请求未提供任何明细行（400）。</summary>
+        public const string IssueItemsRequired = "Mes:WorkOrder:IssueItemsRequired";
+
         /// <summary>当前状态不允许该操作（409）。</summary>
         public const string InvalidStateTransition = "Mes:WorkOrder:InvalidStateTransition";
 

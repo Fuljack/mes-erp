@@ -64,6 +64,26 @@
     "Mes:Bom:MaxLevelInvalid": "The expansion depth must be between {min} and {max}, got {value}.",
 
     "Mes:Querying:InvalidSorting": "Unsupported sorting field: {field}. Use one of the fields allowed for this resource in API规范.md section 4.2.",
+    "Mes:WorkOrder:NotFound": "The work order does not exist or has been deleted.",
+    "Mes:WorkOrder:OrderNoRequired": "Work order number is required.",
+    "Mes:WorkOrder:OrderNoTooLong": "Work order number cannot exceed {maxLength} characters.",
+    "Mes:WorkOrder:OrderNoDuplicated": "Work order number {orderNo} already exists in this tenant.",
+    "Mes:WorkOrder:OrderNoImmutable": "Work order number is immutable once generated. Please create another work order.",
+    "Mes:WorkOrder:ProductMaterialRequired": "A work order must be bound to a product material.",
+    "Mes:WorkOrder:InvalidPlannedQty": "Planned quantity must be greater than zero.",
+    "Mes:WorkOrder:InvalidPlannedDateRange": "Planned end date cannot be earlier than the planned start date.",
+    "Mes:WorkOrder:InvalidReportQty": "Invalid reported quantity: qualified, defective and scrap quantities must not be negative, and scrap cannot exceed defective.",
+    "Mes:WorkOrder:MaterialNotFound": "The material specified for issue does not exist or has been deleted.",
+    "Mes:WorkOrder:MaterialLineNotFound": "The material line does not exist or has been deleted.",
+    "Mes:WorkOrder:MaterialDuplicated": "The same material appears in multiple material lines of this work order. Please merge them and retry.",
+    "Mes:WorkOrder:IssueQtyInvalid": "Issued quantity must be greater than zero and cannot exceed the remaining required quantity.",
+    "Mes:WorkOrder:IssueItemsRequired": "At least one material line is required for material issue confirmation.",
+    "Mes:WorkOrder:InvalidStateTransition": "The work order is in status {currentStatus} and cannot perform {targetStatus}.",
+    "Mes:WorkOrder:StepNotReported": "Some process steps have not been reported yet, so the work order cannot be completed.",
+    "Mes:WorkOrder:OutputBelowThreshold": "Actual output has not reached the completion threshold ({threshold}) of the planned quantity.",
+    "Mes:WorkOrder:MaterialNotIssued": "Some material lines have not been fully issued, so the work order cannot be completed or closed.",
+    "Mes:WorkOrder:BomVersionObsolete": "The BOM version locked by the work order is no longer approved. Please create a new work order.",
+
     "Permission:Mes": "MES",
     "Permission:Materials": "Materials",
     "Permission:Materials.Create": "Create materials",
@@ -78,6 +98,10 @@
     "Permission:ProductionLines": "Production lines",
     "Permission:ProductionLines.Manage": "Manage production lines",
     "Permission:Boms": "Bills of materials",
-    "Permission:Boms.Manage": "Manage bills of materials"
+    "Permission:Boms.Manage": "Manage bills of materials",
+    "Permission:WorkOrders": "Work orders",
+    "Permission:WorkOrders.Manage": "Manage work orders",
+    "Permission:Production": "Production execution",
+    "Permission:Production.Execute": "Execute production: issue materials and complete"
   }
 }

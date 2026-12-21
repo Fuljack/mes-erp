@@ -73,4 +73,24 @@ public static class MesPermissions
         /// <summary>BOM 维护与审批：新建、修改、删除、明细维护、提交/审批/驳回/作废。</summary>
         public const string Manage = Default + ".Manage";
     }
+
+    /// <summary>工单权限点（API规范.md §6.3，M3）。</summary>
+    public static class WorkOrders
+    {
+        /// <summary>工单查询：列表、详情、领料明细查看。</summary>
+        public const string Default = GroupName + ".WorkOrders";
+
+        /// <summary>工单管理：创建、下达、报工、关闭、取消。</summary>
+        public const string Manage = Default + ".Manage";
+    }
+
+    /// <summary>生产执行权限点（API规范.md §6.3，M3 车间接单侧动作）。</summary>
+    public static class Production
+    {
+        /// <summary>生产执行根权限点：领料与完工入库执行。</summary>
+        public const string Default = GroupName + ".Production";
+
+        /// <summary>生产执行：领料确认（issue）与完工入库（complete）。</summary>
+        public const string Execute = Default + ".Execute";
+    }
 }

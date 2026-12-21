@@ -33,6 +33,12 @@ public class MesPermissionDefinitionProvider : PermissionDefinitionProvider
 
         var boms = myGroup.AddPermission(MesPermissions.Boms.Default, L("Permission:Boms"));
         boms.AddChild(MesPermissions.Boms.Manage, L("Permission:Boms.Manage"));
+
+        var workOrders = myGroup.AddPermission(MesPermissions.WorkOrders.Default, L("Permission:WorkOrders"));
+        workOrders.AddChild(MesPermissions.WorkOrders.Manage, L("Permission:WorkOrders.Manage"));
+
+        var production = myGroup.AddPermission(MesPermissions.Production.Default, L("Permission:Production"));
+        production.AddChild(MesPermissions.Production.Execute, L("Permission:Production.Execute"));
     }
 
     private static LocalizableString L(string name)

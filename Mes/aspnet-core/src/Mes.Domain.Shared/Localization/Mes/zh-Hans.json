@@ -72,6 +72,26 @@
 
     "Mes:Querying:InvalidSorting": "不支持的排序字段：{field}。请使用《API规范.md》§4.2 中该资源允许的排序字段。",
 
+    "Mes:WorkOrder:NotFound": "工单不存在或已被删除。",
+    "Mes:WorkOrder:OrderNoRequired": "工单号不能为空。",
+    "Mes:WorkOrder:OrderNoTooLong": "工单号长度不能超过 {maxLength} 个字符。",
+    "Mes:WorkOrder:OrderNoDuplicated": "工单号 {orderNo} 在租户内已存在，请更换后重试。",
+    "Mes:WorkOrder:OrderNoImmutable": "工单号一经生成不可修改，请另建工单。",
+    "Mes:WorkOrder:ProductMaterialRequired": "工单必须绑定产品物料。",
+    "Mes:WorkOrder:InvalidPlannedQty": "计划产量必须大于 0。",
+    "Mes:WorkOrder:InvalidPlannedDateRange": "计划结束日期不得早于计划开始日期。",
+    "Mes:WorkOrder:InvalidReportQty": "报工数量非法：合格数、不良数、报废数不得为负，且报废数不得超过不良数。",
+    "Mes:WorkOrder:MaterialNotFound": "领料物料不存在或已被删除。",
+    "Mes:WorkOrder:MaterialLineNotFound": "领料明细行不存在或已被删除。",
+    "Mes:WorkOrder:MaterialDuplicated": "同一工单的同一物料出现多行领料明细，请合并后重试。",
+    "Mes:WorkOrder:IssueQtyInvalid": "领料数量必须大于 0 且不得超过待领数量。",
+    "Mes:WorkOrder:IssueItemsRequired": "领料确认至少需要一行明细。",
+    "Mes:WorkOrder:InvalidStateTransition": "工单当前状态为 {currentStatus}，不允许执行 {targetStatus} 操作。",
+    "Mes:WorkOrder:StepNotReported": "存在未报工的工序，不能完工入库。",
+    "Mes:WorkOrder:OutputBelowThreshold": "实际产出未达到计划产量的完工阈值（{threshold}），不能完工入库。",
+    "Mes:WorkOrder:MaterialNotIssued": "存在未核销的领料明细，不能完工入库或关闭工单。",
+    "Mes:WorkOrder:BomVersionObsolete": "工单锁定的 BOM 版本已不是生效版本，请重新创建工单。",
+
     "Permission:Mes": "制造执行系统",
     "Permission:Materials": "物料查询",
     "Permission:Materials.Create": "新增物料",
@@ -86,6 +106,10 @@
     "Permission:ProductionLines": "产线查询",
     "Permission:ProductionLines.Manage": "产线维护",
     "Permission:Boms": "BOM 查询",
-    "Permission:Boms.Manage": "BOM 维护与审批"
+    "Permission:Boms.Manage": "BOM 维护与审批",
+    "Permission:WorkOrders": "工单查询",
+    "Permission:WorkOrders.Manage": "工单管理",
+    "Permission:Production": "生产执行",
+    "Permission:Production.Execute": "生产执行：领料与完工入库"
   }
 }

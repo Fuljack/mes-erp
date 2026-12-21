@@ -1,4 +1,4 @@
----
+﻿---
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
@@ -585,3 +585,73 @@ M2 建 BOM 数据时 `effective_date` 为选填项，测试与联调数据均未
 - 选填字段一旦在存量数据里「全是空值」，等于把默认语义变成了事实标准，此时再改口径的成本远高于当场补数据；建表时就该给选填的时间类字段定下 NULL 的明确语义。
 - 裁定空值语义时优先看两个事实：现行代码怎么写、存量数据长什么样。两者一致就按现状固化，不要为了「语义更严格」去推翻已在跑的实现。
 - 索引约束会反过来简化语义争议——「同产品仅一条 Approved」这条唯一索引直接消除了多版本排序歧义，裁定前先确认约束是否已把问题挡在门外。
+
+## 工单应用层重复落库触发主键冲突
+
+### 涉及阶段
+- 模块 M3 / 阶段 S3（应用层）
+- 日期：2026-12-21
+
+### 问题描述
+
+`WorkOrderAppService.CreateAsync` 调 `WorkOrderManager.CreateAsync` 创建工单后，又对返回的聚合执行一次 `InsertAsync`，导致所有建单用例报 `SQLite Error 19: UNIQUE constraint failed: app_work_orders.id`；同一测试类 11 项中 9 项因此失败，唯一通过的 2 项恰好是「不落库」的权限声明与「草稿 BOM 提前抛错」用例。
+
+### 问题原因
+
+`WorkOrderManager.CreateAsync` 末尾本身已经 `await _workOrderRepository.InsertAsync(workOrder, autoSave: true)` 完成落库（含领料明细），应用层把「领域服务返回聚合」误当成「未持久化对象」再插一次；同一主键二次插入必然冲突。EF 变更跟踪下对象已处于 Unchanged 状态，再 Insert 会按新增处理。
+
+### 解决方案
+
+- 应用层不再 Insert，仅在需要补充 `AssignedLineId` 时对同一跟踪实例调用 `AssignLine` 后走 `UpdateAsync(autoSave: true)`。
+- 在 `CreateAsync` 处补注释说明「Manager 已落库、禁止重复 Insert」，避免后续维护回退。
+- 断言口径保持「应用服务返回的 DTO 与库内一致」，不依赖调用次数。
+
+### 涉及模块
+
+- `src/Mes.Application/WorkOrders/WorkOrderAppService.cs`
+- `test/Mes.EntityFrameworkCore.Tests/M3/M3WorkOrderAppServiceTests.cs`
+
+### 最终结果
+
+已解决。`Mes.EntityFrameworkCore.Tests` 41 项全绿（原 30 项 + M3 应用层 11 项），`Mes.Domain.Tests` 119 项全绿，`dotnet build Mes.slnx` 0 错误。
+
+### 经验总结
+
+- 领域服务里 `return repository.InsertAsync(...)` 是常被忽略的「隐式持久化」约定：一旦 Manager 自己落库，应用层必须按「已存在实体」处理，只 Update 不 Insert。
+- 「同一个方法里第二次 Insert 同一聚合」这类错误在单元测试里很难暴露（无真实库），必须靠集成测试打真实约束才现形；建单链路的第一条用例就该覆盖。
+- 报错信息里点名具体表与主键列（`app_work_orders.id`）时，应直接怀疑「重复插入 / 主键未生成」两类，而不是去查迁移或外键。
+
+## SQLite 集成测试无法执行 PostgreSQL 专用取号 SQL
+
+### 涉及阶段
+- 模块 M3 / 阶段 S3（应用层）
+- 日期：2026-12-21
+
+### 问题描述
+
+工单集成测试首轮 11 项中 9 项在「未显式传单号」的建单路径上报 `Mes:Document:NumberGenerationFailed`，底层是 `SQLite Error 1: 'no such function: now'`；`DocumentSequenceStore` 的取号 SQL 还包含 `tenant_id IS NOT DISTINCT FROM @tenantId`，SQLite 亦不支持。
+
+### 问题原因
+
+D-M3-7 为实现单语句原子自增，取号 SQL 直接使用 PostgreSQL 语法（`now()`、`IS NOT DISTINCT FROM`、`RETURNING`），而集成测试基座跑在 SQLite 内存库；`RETURNING` 可用，但前两者不可用，且被 `DocumentNumberGenerator` 的 `catch (Exception)` 包装成统一的取号失败错误码，掩盖了真实原因。
+
+### 解决方案
+
+- 取号规则本身不改（PG 实库已验证 20 并发无重复无跳号），SQLite 不适配、不降级。
+- 应用层集成用例统一显式传 `OrderNo`（`CreateWorkOrderDto.OrderNo`），单号规则的覆盖仍由 `Mes.Domain.Tests/M3/DocumentNumberGeneratorTests` 以假 `IDocumentSequenceStore` 承担，并按 `OrderNo` 唯一约束补一条重复建单拒绝用例。
+- 在测试类头注释写明该限制，防止后人误以为漏测取号。
+
+### 涉及模块
+
+- `src/Mes.EntityFrameworkCore/Documents/DocumentSequenceStore.cs`（无改动）
+- `test/Mes.EntityFrameworkCore.Tests/M3/M3WorkOrderAppServiceTests.cs`
+
+### 最终结果
+
+已解决。改传显式单号后 11 项全绿；取号在 `mes-postgres` 实库的并发验证结论保持有效。
+
+### 经验总结
+
+- 「领域规则单测用假实现 + 应用/集成测试绕开方言相关分支」是本项目的既定分工：方言级 SQL 不必在每个测试基座都跑通，强行适配反而增加维护面。
+- 统一错误码包装（把任何异常都折成 `NumberGenerationFailed`）会吞掉底层方言差异信息，排查时应先看 `WithData("message")` 或直接查日志，而不是从业务错误码反推。
+- SQLite 与 PostgreSQL 的差异点要提前列清单（`now()`、`IS [NOT] DISTINCT FROM`、`RETURNING`、部分索引、序列），S1/S2 就标注哪一层用哪种句式，能省掉一轮红灯。
