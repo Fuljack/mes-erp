@@ -1,0 +1,372 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+      <a class="btn btn-sm btn-outline-secondary me-2" routerLink="/m3/work-orders">返回列表</a>
+      <span class="fw-semibold">{{ order?.orderNo || '工单详情' }}</span>
+      @if (order) {
+        <span class="badge ms-2" [ngClass]="statusClass(order.status)">{{ statusText(order.status) }}</span>
+      }
+      <div class="mt-1"><small class="text-muted">M3 工单 · /api/app/work-orders</small></div>
+    </div>
+    <div class="d-flex flex-wrap gap-1">
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading" (click)="load()">刷新</button>
+
+      @if (canReleaseOrder()) {
+        <button type="button" class="btn btn-outline-success btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('release')">
+          {{ runningAction === 'release' ? '处理中…' : '下达' }}
+        </button>
+      }
+      @if (canReportOrder()) {
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!!runningAction" (click)="openReport()">报工</button>
+      }
+      @if (canCompleteOrder()) {
+        <button type="button" class="btn btn-success btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('complete')">
+          {{ runningAction === 'complete' ? '处理中…' : '完工入库' }}
+        </button>
+      }
+      @if (canCloseOrder()) {
+        <button type="button" class="btn btn-outline-dark btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('close')">
+          {{ runningAction === 'close' ? '处理中…' : '归档' }}
+        </button>
+      }
+      @if (canCancelOrder()) {
+        @if (confirmCancel) {
+          <button type="button" class="btn btn-danger btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('cancel')">确认作废</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="dismissCancel()">取消</button>
+        } @else {
+          <button type="button" class="btn btn-outline-warning btn-sm" [disabled]="!!runningAction" (click)="askCancel()">作废</button>
+        }
+      }
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (notice) {
+      <div class="alert alert-success d-flex justify-content-between align-items-center py-2">
+        <span>{{ notice }}</span>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="notice = null">关闭</button>
+      </div>
+    }
+
+    @if (error) {
+      <div class="alert alert-danger py-2">
+        <div class="fw-semibold">加载失败 · {{ errorLabel(error) }}</div>
+        <div>{{ error.message }}</div>
+        @if (error.code) {
+          <small class="text-muted">错误码 {{ error.code }}</small>
+        }
+      </div>
+    }
+
+    @if (actionError) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start py-2">
+        <div>
+          <div class="fw-semibold">操作失败 · {{ errorLabel(actionError) }}</div>
+          @if (actionError.message) {
+            <div>{{ actionError.message }}</div>
+          }
+          @if (actionError.code) {
+            <small class="text-muted">错误码 {{ actionError.code }}</small>
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="actionError = null">关闭</button>
+      </div>
+    }
+
+    @if (loading) {
+      <div class="text-center text-muted py-4">加载中…</div>
+    } @else if (order) {
+      @if (isTerminal()) {
+        <div class="alert alert-secondary py-2">该工单已处于终态（{{ statusText(order.status) }}），不再受理任何状态流转。</div>
+      }
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold">生产进度</span>
+              <small class="text-muted">{{ order.actualOutput }} / {{ order.plannedQty }}</small>
+            </div>
+            <div class="progress" style="height: 10px">
+              <div class="progress-bar" role="progressbar" [style.width.%]="progressWidth()"></div>
+            </div>
+            <small class="text-muted">进度 {{ order.progressPercent }}%（累计合格产出 ÷ 计划产量，完工阈值 95%）</small>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="border rounded p-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold">领料进度</span>
+              <small class="text-muted">{{ issuedAmount }} / {{ requiredAmount }}</small>
+            </div>
+            <div class="progress" style="height: 10px">
+              <div class="progress-bar bg-info" role="progressbar" [style.width.%]="issuedPercent"></div>
+            </div>
+            <small class="text-muted">已领 / 应领合计，完工前须全部核销</small>
+          </div>
+        </div>
+      </div>
+
+      <ul class="nav nav-tabs">
+        <li class="nav-item">
+          <button
+            type="button"
+            class="nav-link"
+            [class.active]="tab === 'info'"
+            (click)="switchTab('info')"
+          >
+            基本信息
+          </button>
+        </li>
+        <li class="nav-item">
+          <button
+            type="button"
+            class="nav-link"
+            [class.active]="tab === 'materials'"
+            (click)="switchTab('materials')"
+          >
+            领料明细（{{ order.materials?.length || 0 }}）
+          </button>
+        </li>
+        <li class="nav-item">
+          <button
+            type="button"
+            class="nav-link"
+            [class.active]="tab === 'reports'"
+            (click)="switchTab('reports')"
+          >
+            报工记录（{{ order.reports?.length || 0 }}）
+          </button>
+        </li>
+      </ul>
+
+      <div class="border border-top-0 rounded-bottom p-3">
+        @if (tab === 'info') {
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <table class="table table-sm mb-0">
+                <tbody>
+                  <tr>
+                    <th style="width: 40%">工单号</th>
+                    <td class="fw-semibold">{{ order.orderNo }}</td>
+                  </tr>
+                  <tr>
+                    <th>产品物料</th>
+                    <td>{{ order.productMaterialCode || '—' }} · {{ order.productMaterialName || '—' }}</td>
+                  </tr>
+                  <tr>
+                    <th>锁定 BOM 版本</th>
+                    <td>{{ order.bomVersionNo || '—' }}</td>
+                  </tr>
+                  <tr>
+                    <th>工艺路线</th>
+                    <td>{{ order.routeName || '未绑定' }}</td>
+                  </tr>
+                  <tr>
+                    <th>指派产线</th>
+                    <td>{{ order.assignedLineName || '未指派' }}</td>
+                  </tr>
+                  <tr>
+                    <th>计划产量</th>
+                    <td>{{ order.plannedQty }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="col-12 col-md-6">
+              <table class="table table-sm mb-0">
+                <tbody>
+                  <tr>
+                    <th style="width: 40%">计划开始</th>
+                    <td>{{ order.plannedStartDate | date: 'yyyy-MM-dd' }}</td>
+                  </tr>
+                  <tr>
+                    <th>计划结束</th>
+                    <td>{{ order.plannedEndDate | date: 'yyyy-MM-dd' }}</td>
+                  </tr>
+                  <tr>
+                    <th>累计实际工时</th>
+                    <td>{{ order.actualHours }}</td>
+                  </tr>
+                  <tr>
+                    <th>累计实际产出</th>
+                    <td>{{ order.actualOutput }}（{{ order.progressPercent }}%）</td>
+                  </tr>
+                  <tr>
+                    <th>领料 / 报工条数</th>
+                    <td>{{ order.materialCount }} / {{ order.reportCount }}</td>
+                  </tr>
+                  <tr>
+                    <th>创建时间</th>
+                    <td>{{ order.creationTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        @if (tab === 'materials') {
+          @if (issueError) {
+            <div class="alert alert-danger py-2">
+              <div class="fw-semibold">领料失败 · {{ errorLabel(issueError) }}</div>
+              <div>{{ issueError.message }}</div>
+              @if (issueError.code) {
+                <small class="text-muted">错误码 {{ issueError.code }}</small>
+              }
+            </div>
+          }
+
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>物料编码</th>
+                  <th>物料名称</th>
+                  <th>单位</th>
+                  <th>应领</th>
+                  <th>已领</th>
+                  <th>待领</th>
+                  <th style="width: 160px">本次领料</th>
+                </tr>
+              </thead>
+              <tbody>
+                @if (!order.materials?.length) {
+                  <tr>
+                    <td colspan="7" class="text-center text-muted py-3">该工单无领料明细</td>
+                  </tr>
+                } @else {
+                  @for (material of order.materials; track material.id) {
+                    <tr>
+                      <td class="fw-semibold">{{ material.materialCode || '—' }}</td>
+                      <td>{{ material.materialName || '—' }}</td>
+                      <td>{{ material.materialUnit || '—' }}</td>
+                      <td>{{ material.requiredQty }}</td>
+                      <td>{{ material.issuedQty }}</td>
+                      <td [class.text-danger]="material.remainingQty > 0">{{ material.remainingQty }}</td>
+                      <td>
+                        @if (canIssueOrder() && material.remainingQty > 0) {
+                          <div class="input-group input-group-sm">
+                            <input
+                              type="number"
+                              class="form-control"
+                              min="0"
+                              step="0.0001"
+                              [ngModel]="issueValue(material)"
+                              (ngModelChange)="onIssueInputChange(material, $event)"
+                              placeholder="0"
+                            />
+                            <button type="button" class="btn btn-outline-secondary" (click)="fillRemaining(material)">全领</button>
+                          </div>
+                        } @else {
+                          <span class="text-muted">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3">
+            <small class="text-muted">
+              领料只累加已领数量，不触发状态流转；库存账务扣减在 M4 库存管理中实现（D-M3-4）。
+            </small>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="!canIssueOrder()" (click)="fillAllRemaining()">
+                按待领数量全填
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="!canIssueOrder() || !!runningAction || pendingIssueCount === 0"
+                (click)="submitIssue()"
+              >
+                {{ runningAction === 'issue' ? '提交中…' : '确认领料（' + pendingIssueCount + ' 条）' }}
+              </button>
+            </div>
+          </div>
+        }
+
+        @if (tab === 'reports') {
+          @if (order.routeId) {
+            <div class="alert alert-info py-2">
+              <div class="fw-semibold">工序报工情况（完工须全部报全）</div>
+              @if (!steps.length) {
+                <small class="text-muted">工艺路线下暂无工序记录。</small>
+              } @else {
+                <small>
+                  @for (step of steps; track step.id) {
+                    <span class="me-3">
+                      {{ step.sequenceNo }} · {{ step.stepName }}：
+                      @if (isStepReported(step.id)) {
+                        <span class="text-success">已报</span>
+                      } @else {
+                        <span class="text-danger">未报</span>
+                      }
+                    </span>
+                  }
+                </small>
+              }
+            </div>
+          } @else {
+            <div class="alert alert-secondary py-2">该工单未绑定工艺路线，按工单整体报工，不校验工序报全。</div>
+          }
+
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>报工时间</th>
+                  <th>工序</th>
+                  <th>实际工时</th>
+                  <th>合格</th>
+                  <th>不良</th>
+                  <th>其中报废</th>
+                  <th>报工人</th>
+                </tr>
+              </thead>
+              <tbody>
+                @if (!order.reports?.length) {
+                  <tr>
+                    <td colspan="7" class="text-center text-muted py-3">暂无报工记录</td>
+                  </tr>
+                } @else {
+                  @for (report of order.reports; track report.id) {
+                    <tr>
+                      <td>{{ report.reportTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                      <td>{{ report.stepName || '整体报工' }}</td>
+                      <td>{{ report.actualHours }}</td>
+                      <td>{{ report.qualifiedQty }}</td>
+                      <td>{{ report.defectiveQty }}</td>
+                      <td>{{ report.scrapQty }}</td>
+                      <td>
+                        @if (report.reporterId) {
+                          <small class="text-muted">{{ report.reporterId }}</small>
+                        } @else {
+                          <span class="text-muted">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  @if (reportOpen && order) {
+    <app-work-order-report-dialog
+      [order]="order"
+      [steps]="steps"
+      [saving]="reportSaving"
+      [submitError]="reportError"
+      (submitted)="submitReport($event)"
+      (dismissed)="closeReport()"
+    />
+  }
+</div>

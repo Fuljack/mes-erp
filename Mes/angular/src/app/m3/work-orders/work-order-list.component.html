@@ -1,0 +1,303 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+      <h5 class="mb-0">生产工单管理</h5>
+      <small class="text-muted">M3 工单 · /api/app/work-orders</small>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">新建工单</button>
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (notice) {
+      <div class="alert alert-success d-flex justify-content-between align-items-center py-2">
+        <span>{{ notice }}</span>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="notice = null">关闭</button>
+      </div>
+    }
+
+    @if (error) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start py-2">
+        <div>
+          <div class="fw-semibold">加载失败 · {{ errorLabel(error) }}</div>
+          <div>{{ error.message }}</div>
+          @if (error.code) {
+            <small class="text-muted">错误码 {{ error.code }}</small>
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="error = null">关闭</button>
+      </div>
+    }
+
+    @if (actionError) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start py-2">
+        <div>
+          <div class="fw-semibold">操作失败 · {{ errorLabel(actionError) }}</div>
+          @if (actionError.message) {
+            <div>{{ actionError.message }}</div>
+          }
+          @if (actionError.code) {
+            <small class="text-muted">错误码 {{ actionError.code }}</small>
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-link p-0" (click)="actionError = null">关闭</button>
+      </div>
+    }
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-4">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="按工单号 / 产品编码 / 产品名称搜索"
+          [ngModel]="filterText"
+          (ngModelChange)="onFilterInput($event)"
+        />
+      </div>
+      <div class="col-6 col-md-3">
+        <select class="form-select" [ngModel]="statusFilter" (ngModelChange)="onStatusChange($event)">
+          <option value="">全部状态</option>
+          @for (option of statusOptions; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <select class="form-select" [ngModel]="lineFilter" (ngModelChange)="onLineChange($event)">
+          <option value="">全部产线</option>
+          @for (line of lineOptions; track line.id) {
+            <option [value]="line.id">{{ line.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-6 col-md-1">
+        <input type="date" class="form-control" [ngModel]="dateFrom" (ngModelChange)="onDateFromChange($event)" title="计划开始日期下限" />
+      </div>
+      <div class="col-6 col-md-1">
+        <input type="date" class="form-control" [ngModel]="dateTo" (ngModelChange)="onDateToChange($event)" title="计划开始日期上限" />
+      </div>
+    </div>
+
+    @if (formOpen) {
+      <div class="card mb-3 border-primary">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">新建工单</span>
+          <button type="button" class="btn btn-sm btn-link p-0" (click)="cancelForm()">收起</button>
+        </div>
+        <div class="card-body">
+          @if (formError) {
+            <div class="alert alert-danger py-2">
+              <div class="fw-semibold">提交失败 · {{ errorLabel(formError) }}</div>
+              <div>{{ formError.message }}</div>
+              @if (formError.code) {
+                <small class="text-muted">错误码 {{ formError.code }}</small>
+              }
+            </div>
+          }
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">产品物料 <span class="text-danger">*</span></label>
+              <select
+                class="form-select"
+                [class.is-invalid]="fieldErrors['productMaterialId']"
+                [ngModel]="form.productMaterialId"
+                (ngModelChange)="onFormProductChange($event)"
+              >
+                <option value="">请选择物料</option>
+                @for (material of materialOptions; track material.id) {
+                  <option [value]="material.id">{{ material.code }} · {{ material.name }}（{{ material.unit }}）</option>
+                }
+              </select>
+              @if (fieldErrors['productMaterialId']) {
+                <div class="invalid-feedback d-block">{{ fieldErrors['productMaterialId'] }}</div>
+              }
+              <small class="text-muted">创建时按产品取生效 BOM 版本并展开领料明细</small>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label">计划产量 <span class="text-danger">*</span></label>
+              <input
+                type="number"
+                class="form-control"
+                min="0.0001"
+                step="0.0001"
+                [class.is-invalid]="fieldErrors['plannedQty']"
+                [ngModel]="form.plannedQty"
+                (ngModelChange)="onFormQtyChange($event)"
+              />
+              @if (fieldErrors['plannedQty']) {
+                <div class="invalid-feedback d-block">{{ fieldErrors['plannedQty'] }}</div>
+              }
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label">计划开始 <span class="text-danger">*</span></label>
+              <input
+                type="date"
+                class="form-control"
+                [class.is-invalid]="fieldErrors['plannedStartDate']"
+                [ngModel]="formStartDate"
+                (ngModelChange)="onFormStartChange($event)"
+              />
+              @if (fieldErrors['plannedStartDate']) {
+                <div class="invalid-feedback d-block">{{ fieldErrors['plannedStartDate'] }}</div>
+              }
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label">计划结束 <span class="text-danger">*</span></label>
+              <input
+                type="date"
+                class="form-control"
+                [class.is-invalid]="fieldErrors['plannedEndDate']"
+                [ngModel]="formEndDate"
+                (ngModelChange)="onFormEndChange($event)"
+              />
+              @if (fieldErrors['plannedEndDate']) {
+                <div class="invalid-feedback d-block">{{ fieldErrors['plannedEndDate'] }}</div>
+              }
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label">指派产线</label>
+              <select class="form-select" [ngModel]="form.assignedLineId" (ngModelChange)="form.assignedLineId = $event || null">
+                <option value="">不指派</option>
+                @for (line of lineOptions; track line.id) {
+                  <option [value]="line.id">{{ line.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">工艺路线</label>
+              <select class="form-select" [ngModel]="form.routeId" (ngModelChange)="form.routeId = $event || null">
+                <option value="">不绑定（按工单整体报工）</option>
+                @for (route of routeOptions; track route.id) {
+                  <option [value]="route.id">{{ route.name }}</option>
+                }
+              </select>
+              <small class="text-muted">仅列出所选产品下的工艺路线</small>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">工单号</label>
+              <input
+                class="form-control"
+                maxlength="32"
+                placeholder="留空由系统按 WO+日期+流水 生成"
+                [ngModel]="form.orderNo"
+                (ngModelChange)="form.orderNo = $event"
+              />
+            </div>
+          </div>
+          <div class="d-flex gap-2 justify-content-end mt-3">
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="saving" (click)="save()">
+              {{ saving ? '提交中…' : '提交建单' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">取消</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th role="button" (click)="toggleSort('orderNo')">工单号 {{ sortIndicator('orderNo') }}</th>
+            <th>产品</th>
+            <th>BOM 版本</th>
+            <th role="button" (click)="toggleSort('plannedQty')">计划产量 {{ sortIndicator('plannedQty') }}</th>
+            <th role="button" (click)="toggleSort('plannedStartDate')">计划区间 {{ sortIndicator('plannedStartDate') }}</th>
+            <th role="button" (click)="toggleSort('status')">状态 {{ sortIndicator('status') }}</th>
+            <th role="button" (click)="toggleSort('actualOutput')">进度 {{ sortIndicator('actualOutput') }}</th>
+            <th>领料 / 报工</th>
+            <th role="button" (click)="toggleSort('creationTime')">创建时间 {{ sortIndicator('creationTime') }}</th>
+            <th class="text-end">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading) {
+            <tr>
+              <td colspan="10" class="text-center text-muted py-4">加载中…</td>
+            </tr>
+          } @else if (!items.length) {
+            <tr>
+              <td colspan="10" class="text-center text-muted py-4">暂无数据</td>
+            </tr>
+          } @else {
+            @for (item of items; track item.id) {
+              <tr>
+                <td class="fw-semibold">{{ item.orderNo }}</td>
+                <td>
+                  <div class="fw-semibold">{{ item.productMaterialCode || '—' }}</div>
+                  <small class="text-muted">{{ item.productMaterialName || materialLabel(item.productMaterialId) }}</small>
+                </td>
+                <td>{{ item.bomVersionNo || '—' }}</td>
+                <td>{{ item.plannedQty }}</td>
+                <td>
+                  <small>{{ item.plannedStartDate | date: 'yyyy-MM-dd' }}</small>
+                  <div class="text-muted"><small>至 {{ item.plannedEndDate | date: 'yyyy-MM-dd' }}</small></div>
+                </td>
+                <td>
+                  <span class="badge" [ngClass]="statusClass(item.status)">{{ statusText(item.status) }}</span>
+                </td>
+                <td style="min-width: 120px">
+                  <div class="progress" style="height: 6px">
+                    <div class="progress-bar" role="progressbar" [style.width.%]="progressWidth(item)"></div>
+                  </div>
+                  <small class="text-muted">{{ item.actualOutput }} / {{ item.plannedQty }}</small>
+                </td>
+                <td><small>{{ item.materialCount }} / {{ item.reportCount }}</small></td>
+                <td>{{ item.creationTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <td class="text-end">
+                  <div class="d-flex flex-wrap gap-1 justify-content-end">
+                    <a class="btn btn-sm btn-outline-primary" [routerLink]="['/m3/work-orders', item.id]">详情</a>
+
+                    @if (canReleaseOrder(item)) {
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-success"
+                        [disabled]="runningActionId === item.id"
+                        (click)="runStatusAction(item, 'release')"
+                      >
+                        {{ runningActionId === item.id ? '处理中…' : '下达' }}
+                      </button>
+                    }
+
+                    @if (canCancelOrder(item)) {
+                      @if (confirmCancelId === item.id) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-danger"
+                          [disabled]="runningActionId === item.id"
+                          (click)="runStatusAction(item, 'cancel')"
+                        >
+                          确认作废
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="dismissCancel()">取消</button>
+                      } @else {
+                        <button type="button" class="btn btn-sm btn-outline-warning" (click)="askCancel(item)">作废</button>
+                      }
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3">
+      <small class="text-muted">
+        共 {{ totalCount }} 条，当前 {{ rangeStart }}–{{ rangeEnd }} 条 · 第 {{ page }} / {{ totalPages }} 页
+      </small>
+      <div class="d-flex gap-2 align-items-center">
+        <select class="form-select form-select-sm" style="width: auto" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+          @for (size of pageSizeOptions; track size) {
+            <option [ngValue]="size">{{ size }} 条/页</option>
+          }
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="page <= 1 || loading" (click)="goToPage(page - 1)">上一页</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="page >= totalPages || loading" (click)="goToPage(page + 1)">下一页</button>
+      </div>
+    </div>
+  </div>
+</div>

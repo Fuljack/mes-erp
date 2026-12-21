@@ -660,12 +660,14 @@ POST /api/app/work-orders/{id}/report
 {
   "stepId": null,
   "actualHours": 36.5,
-  "actualOutput": 98,
+  "qualifiedQty": 98,
+  "defectiveQty": 2,
+  "scrapQty": 1,
   "reportTime": "2026-12-18T10:00:00Z"
 }
 ```
 
-`stepId` 为空表示按工单整体报工；传入工序 ID 则为按工序报工（需求文档 §12.2）。首次报工成功后工单自动由 `Released` 进入 `InProgress`。
+`stepId` 为空表示按工单整体报工；传入工序 ID 则为按工序报工（需求文档 §12.2）。首次报工成功后工单自动由 `Released` 进入 `InProgress`。报工数量口径：`qualifiedQty`/`defectiveQty`/`scrapQty` 均非负，`scrapQty` 为不良数子集（`scrapQty > defectiveQty` 返回 `400 Mes:WorkOrder:InvalidReportQty`）且不重复计入实际产出；仅 `qualifiedQty` 累加至工单 `actualOutput`（D-M3-6）。
 
 完工入库：请求体可空，全部校验在后端完成：
 

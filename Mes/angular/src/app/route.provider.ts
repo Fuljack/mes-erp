@@ -71,6 +71,20 @@ function configureRoutes(routesService: RoutesService) {
         order: 1,
         layout: eLayoutType.application,
       },
+      {
+        path: '/m3',
+        name: 'M3 生产工单',
+        iconClass: 'fas fa-clipboard-list',
+        order: 4,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m3/work-orders',
+        name: '工单管理',
+        parentName: 'M3 生产工单',
+        order: 1,
+        layout: eLayoutType.application,
+      },
     ]);
   };
 }

@@ -1,0 +1,114 @@
+<div
+  class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+  style="background: rgba(0, 0, 0, 0.5); z-index: 1060"
+  (click)="close()"
+>
+  <div class="card shadow" style="max-width: 640px; width: 100%" (click)="$event.stopPropagation()">
+    <div class="card-header d-flex justify-content-between align-items-center py-2">
+      <span class="fw-semibold">报工 · {{ order().orderNo }}</span>
+      <button type="button" class="btn btn-sm btn-link p-0" [disabled]="saving()" (click)="close()">关闭</button>
+    </div>
+
+    <div class="card-body">
+      @if (submitError()) {
+        <div class="alert alert-danger py-2">
+          <div class="fw-semibold">报工失败 · {{ errorLabel(submitError()!) }}</div>
+          <div>{{ submitError()!.message }}</div>
+          @if (submitError()!.code) {
+            <small class="text-muted">错误码 {{ submitError()!.code }}</small>
+          }
+        </div>
+      }
+
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">报工工序</label>
+          <select class="form-select" [(ngModel)]="stepId">
+            <option value="">按工单整体报工（不指定工序）</option>
+            @for (step of steps(); track step.id) {
+              <option [value]="step.id">{{ step.sequenceNo }} · {{ step.stepName }}{{ stepHint(step.id) }}</option>
+            }
+          </select>
+          <small class="text-muted">
+            @if (!steps().length) {
+              该工单未绑定工艺路线，只能按整体报工；若绑定路线则需按工序报全后才能完工。
+            } @else {
+              首次报工成功后工单将由「已下达」自动进入「生产中」。
+            }
+          </small>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="form-label">实际工时</label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            step="0.01"
+            [class.is-invalid]="fieldErrors['actualHours']"
+            [(ngModel)]="actualHours"
+          />
+          @if (fieldErrors['actualHours']) {
+            <div class="invalid-feedback d-block">{{ fieldErrors['actualHours'] }}</div>
+          }
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="form-label">合格数量</label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            step="1"
+            [class.is-invalid]="fieldErrors['qualifiedQty']"
+            [(ngModel)]="qualifiedQty"
+          />
+          @if (fieldErrors['qualifiedQty']) {
+            <div class="invalid-feedback d-block">{{ fieldErrors['qualifiedQty'] }}</div>
+          }
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="form-label">不良数量</label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            step="1"
+            [class.is-invalid]="fieldErrors['defectiveQty']"
+            [(ngModel)]="defectiveQty"
+          />
+          @if (fieldErrors['defectiveQty']) {
+            <div class="invalid-feedback d-block">{{ fieldErrors['defectiveQty'] }}</div>
+          }
+        </div>
+
+        <div class="col-6 col-md-3">
+          <label class="form-label">其中报废</label>
+          <input
+            type="number"
+            class="form-control"
+            min="0"
+            step="1"
+            [class.is-invalid]="fieldErrors['scrapQty']"
+            [(ngModel)]="scrapQty"
+          />
+          @if (fieldErrors['scrapQty']) {
+            <div class="invalid-feedback d-block">{{ fieldErrors['scrapQty'] }}</div>
+          }
+        </div>
+      </div>
+
+      <small class="text-muted d-block mt-2">
+        只有合格数量计入实际产出与完工阈值（计划产量的 95%）；报废数量为不良数量的子集，不重复计入。
+      </small>
+    </div>
+
+    <div class="card-footer d-flex gap-2 justify-content-end py-2">
+      <button type="button" class="btn btn-primary btn-sm" [disabled]="saving()" (click)="submit()">
+        {{ saving() ? '提交中…' : '提交报工' }}
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="saving()" (click)="close()">取消</button>
+    </div>
+  </div>
+</div>
