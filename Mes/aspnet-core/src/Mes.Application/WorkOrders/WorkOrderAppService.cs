@@ -405,7 +405,7 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
                         ?? new Dictionary<Guid, string>();
 
         dto.Reports = order.Reports
-            .OrderBy(report => report.ReportTime)
+            .OrderByDescending(report => report.ReportTime)
             .Select(report =>
             {
                 var reportDto = _mappers.MapToWorkOrderReportDto(report);

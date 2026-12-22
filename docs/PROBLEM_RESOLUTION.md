@@ -655,3 +655,85 @@ D-M3-7 为实现单语句原子自增，取号 SQL 直接使用 PostgreSQL 语�
 - 「领域规则单测用假实现 + 应用/集成测试绕开方言相关分支」是本项目的既定分工：方言级 SQL 不必在每个测试基座都跑通，强行适配反而增加维护面。
 - 统一错误码包装（把任何异常都折成 `NumberGenerationFailed`）会吞掉底层方言差异信息，排查时应先看 `WithData("message")` 或直接查日志，而不是从业务错误码反推。
 - SQLite 与 PostgreSQL 的差异点要提前列清单（`now()`、`IS [NOT] DISTINCT FROM`、`RETURNING`、部分索引、序列），S1/S2 就标注哪一层用哪种句式，能省掉一轮红灯。
+
+## 报工记录排序与需求反向（升序返回）
+
+### 涉及阶段
+
+- 模块 M3 / 阶段 S6（回归清单第 3 组 3.3.7 触发）
+
+### 问题描述
+
+工单详情接口 `GET /api/app/work-orders/{id}` 返回的 `reports` 集合按 `ReportTime` **升序**排列，与回归清单「工单详情页的报工记录列表按时间倒序，可追溯每条记录」相反；前端直接渲染接口顺序，页面最早一条在最上方。
+
+### 错误表现
+
+- 回归脚本 3.3.7 断言 FAIL：`times=['10:53:50','17:00:00','18:00:00']`（升序），期望倒序
+- 影响范围：仅详情页报工页签展示顺序，业务数据与统计不受影响
+
+### 问题原因
+
+`WorkOrderAppService.GetAsync` 组装 `WorkOrderReportDto` 时写了 `order.Reports.OrderBy(report => report.ReportTime)`。该排序是开发期便于调试时顺手加的，既未对齐需求文档的展示口径，也没有测试用例约束顺序（单元测试只断言数量与累计值）。
+
+### 解决方案
+
+改为 `OrderByDescending(report => report.ReportTime)`，重启宿主后复测：
+- 3.3.7 PASS，`times=['2026-12-22T18:00:00+08:00','2026-12-22T17:00:00+08:00','2026-12-22T11:06:04+08:00']`
+- `Mes.Domain.Tests` M3 68 项、`Mes.EntityFrameworkCore.Tests` M3 14 项全绿，`dotnet build Mes.slnx` 0 错误
+
+修改文件：`src/Mes.Application/WorkOrders/WorkOrderAppService.cs`（`dto.Reports` 组装段）。
+
+### 涉及模块
+
+- `src/Mes.Application/WorkOrders/WorkOrderAppService.cs`
+
+### 最终结果
+
+已解决。排序口径与回归清单 3.3.7 一致。
+
+### 经验总结
+
+- 「集合型 DTO 的顺序」属于契约的一部分，应在接口层显式声明排序方向（升序/降序），并在集成测试里加一条顺序断言；否则前端拿到什么顺序就用什么顺序，缺陷会一直潜伏到回归阶段。
+- 展示口径类需求（倒序、最近优先）不要依赖数据库默认顺序或导航属性自然顺序，必须写显式 `OrderBy`/`OrderByDescending`。
+
+## 业务异常 HTTP 状态码口径误判导致回归假 FAIL
+
+### 涉及阶段
+
+- 模块 M3 / 阶段 S6（回归清单 3.4.1 / 3.4.2 / 3.4.4）
+
+### 问题描述
+
+回归脚本把「完工前置校验不通过」的期望状态码写成 409，实际后端返回 400，且 `errcode()` 从 `error.code` 取值得到 `None`，导致 3 条用例被判 FAIL，而业务行为本身是正确的。
+
+### 错误表现
+
+- 实测响应体：`{"success": false, "data": null, "errors": [{"code": "Mes:WorkOrder:MaterialNotIssued", ...}]}`，HTTP 400
+- 脚本取 `payload["error"]["code"]` → `None`；断言 `st == 409` → FAIL
+- 影响范围：仅测试脚本，产品行为无误
+
+### 问题原因
+
+1. 本项目已用统一响应包装过滤器把 `BusinessException` 折成 `{"success","data","errors":[{code,message,details}]}`，HTTP 状态 **400**；409 只用于少量手写 `Conflict` 语义（如终态冲突、编号重复）场景，两种口径并存。
+2. 错误码不在 `error.code`，而在 `errors[0].code`；脚本沿用了 ABP 默认 `RemoteServiceErrorResponse` 的取值路径。
+
+### 解决方案
+
+- `errcode()` 改为递归遍历响应体（dict/list 逐层找 `code` 字符串），兼容 `errors[]` 与 `error{}` 两种包装
+- 状态码断言放宽为 `st in (400, 409)`，**错误码必须精确匹配**
+- 复测：3.4.1 `Mes:WorkOrder:StepNotReported`、3.4.2 `Mes:WorkOrder:OutputBelowThreshold`、3.4.4 `Mes:WorkOrder:MaterialNotIssued` 全部 PASS
+
+### 涉及模块
+
+- `docs/回归测试清单.md`（第 3 组执行记录）
+- 回归自动化脚本（临时产物，不入库）
+
+### 最终结果
+
+已解决。第 3 组 33 条中 26 条 PASS、7 条依赖 M4 顺延、0 条真实失败。
+
+### 经验总结
+
+- 断言业务异常时，「错误码」才是稳定契约，HTTP 状态码在不同过滤器/框架版本下会变；写法固定为「状态码宽松 + 错误码精确」。
+- 响应体取值函数要对 JSON 结构变化免疫（递归找 `code`），比硬编码路径更省返工。
+- 出现「预期错误码 vs 实际 code=None」时，先打印完整响应体，再判断是产品缺陷还是断言口径问题；本次属于后者，避免了一次无效改代码。
