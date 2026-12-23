@@ -93,4 +93,14 @@ public static class MesPermissions
         /// <summary>生产执行：领料确认（issue）与完工入库（complete）。</summary>
         public const string Execute = Default + ".Execute";
     }
+
+    /// <summary>库存权限点（API规范.md §6.3，M4-S3，D-M4-6）。</summary>
+    public static class Inventories
+    {
+        /// <summary>库存查询：台账、库存流水、入库记录、出库记录。</summary>
+        public const string Default = GroupName + ".Inventories";
+
+        /// <summary>盘点调整：按实盘数量生成盈亏流水。</summary>
+        public const string Adjust = Default + ".Adjust";
+    }
 }

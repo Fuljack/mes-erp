@@ -103,6 +103,8 @@
     "Permission:WorkOrders.Manage": "Manage work orders",
     "Permission:Production": "Production execution",
     "Permission:Production.Execute": "Execute production: issue materials and complete",
+    "Permission:Inventories": "Inventory",
+    "Permission:Inventories.Adjust": "Adjust stock by stocktaking",
     "Mes:Inventory:InsufficientStock": "Insufficient stock: available {availableQty}, required {requiredQty}. Reduce the quantity or replenish stock and try again.",
     "Mes:Inventory:ConcurrencyConflict": "The stock was modified by another operation and this update did not apply. Please refresh and try again.",
     "Mes:Inventory:NegativeOnHand": "Stock cannot be negative: on hand {onHandQty}, requested deduction {deductQty}.",

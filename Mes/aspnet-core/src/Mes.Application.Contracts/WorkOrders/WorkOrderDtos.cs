@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using Volo.Abp.Application.Dtos;
 
 namespace Mes.WorkOrders;
@@ -208,7 +209,7 @@ public class IssueWorkOrderDto
     public List<IssueWorkOrderItemDto> Items { get; set; } = new();
 }
 
-/// <summary>单条领料条目：物料 + 本次领取数量。</summary>
+/// <summary>单条领料条目：物料 + 本次领取数量 + 来源仓。</summary>
 public class IssueWorkOrderItemDto
 {
     /// <summary>物料 ID。</summary>
@@ -216,6 +217,29 @@ public class IssueWorkOrderItemDto
 
     /// <summary>本次领取数量，必须大于 0 且不超过待领数量。</summary>
     public decimal IssuedQty { get; set; }
+
+    /// <summary>
+    /// 领料来源仓（D-M4-16 口径 C：入参优先，留空时回落到物料的默认仓
+    /// <c>Material.DefaultWarehouseId</c>；两者皆空则拒绝领料）。
+    /// </summary>
+    public Guid? WarehouseId { get; set; }
+}
+
+/// <summary>
+/// 完工入库请求体（D-M4-17 口径 A：入库仓与批次号由入参指定）。
+/// 入库数量取工单实际产出 <c>ActualOutput</c>，产品物料取工单 <c>ProductMaterialId</c>。
+/// </summary>
+public class CompleteWorkOrderDto
+{
+    /// <summary>完工入库仓 ID，必填（库存账务需明确入账仓）。</summary>
+    public Guid? WarehouseId { get; set; }
+
+    /// <summary>生产批次号，可空，最长 32 字符。</summary>
+    [StringLength(32)]
+    public string? BatchNo { get; set; }
+
+    /// <summary>单位成本，可空（本期不参与成本核算）。</summary>
+    public decimal? UnitCost { get; set; }
 }
 
 /// <summary>

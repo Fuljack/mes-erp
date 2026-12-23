@@ -39,6 +39,6 @@ public interface IWorkOrderAppService : IApplicationService
     /// <summary>报工：按工序或整体归集工时与产量并回写工单进度，首次报工自动进入 InProgress。</summary>
     Task<WorkOrderDto> ReportAsync(Guid id, ReportWorkOrderDto input);
 
-    /// <summary>完工入库：校验工序报工、产量阈值与领料核销，通过后 Completed（库存账务归 M4，D-M3-4）。</summary>
-    Task<WorkOrderDto> CompleteAsync(Guid id);
+    /// <summary>完工入库：校验工序报工、产量阈值与领料核销，通过后 Completed；并在同一工作单元内按入参仓库入库（D-M4-17）。</summary>
+    Task<WorkOrderDto> CompleteAsync(Guid id, CompleteWorkOrderDto input);
 }

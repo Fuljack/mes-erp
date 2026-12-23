@@ -652,10 +652,12 @@ POST /api/app/work-orders
 POST /api/app/work-orders/{id}/issue
 {
   "items": [
-    { "materialId": "a1b2c3d4-0001-4000-8000-000000000001", "issuedQty": 100.0000 }
+    { "materialId": "a1b2c3d4-0001-4000-8000-000000000001", "issuedQty": 100.0000, "warehouseId": null }
   ]
 }
 ```
+
+- `warehouseId` 可选（D-M4-16 口径 C）：未传时回落物料主数据 `defaultWarehouseId`，两者皆空 → `404 Mes:Inventory:LedgerNotFound`
 
 - 库存不足 → `409 Mes:Inventory:InsufficientStock`
 - 乐观锁版本冲突 → `409 Mes:Inventory:ConcurrencyConflict`，`message` 提示「库存已被其他操作修改，请刷新后重试」
@@ -684,7 +686,7 @@ POST /api/app/work-orders/{id}/report
 | 实际产量 ≥ 计划产量 95% | `Mes:WorkOrder:OutputBelowThreshold` |
 | 领料已全部核销或审批豁免 | `Mes:WorkOrder:MaterialNotIssued` |
 
-条件满足后在同一 UoW 事务内完成：冲减在制品 → 生成 `InboundRecord` → 增加 `InventoryLedger`（需求文档 §6.3）。`Completed` 状态的工单不可直接删除，撤销走 `Reversal` 反向记录。
+条件满足后在同一 UoW 事务内完成：冲减在制品 → 生成 `InboundRecord` → 增加 `InventoryLedger`（需求文档 §6.3）。请求体为 `{ "warehouseId": "<guid>", "batchNo": "可选，≤32", "unitCost": "可选" }`，`warehouseId` 必填（D-M4-17 口径 A）。`Completed` 状态的工单不可直接删除，撤销走 `Reversal` 反向记录。
 
 ### 8.3.1 契约冻结确认（D-M3-7，2026-12-22）
 
@@ -715,7 +717,7 @@ POST /api/app/work-orders/{id}/report
 
 覆盖表：`app_inventory_ledgers`、`app_stock_transactions`、`app_inbound_records`、`app_outbound_records`、`app_warehouse_locations`。
 
-> 实现状态（2026-12-23）：M4-S1 数据层、S2 领域层（`InventoryManager` 四方法、台账行锁、红冲）已完成，本节接口契约与权限点尚未落地，待 S3 应用层（`InventoryAppService` + 权限点 `Mes.Inventories`、`Mes.Inventories.Adjust` 注册）与 S4 控制器实现，契约以本节为冻结口径。
+> 实现状态（2026-12-23）：M4-S1 数据层、S2 领域层（`InventoryManager` 四方法、台账行锁、红冲）、S3 应用层（`InventoryAppService` / `StockTransactionAppService` / `InboundRecordAppService` / `OutboundRecordAppService` 四个应用服务、`InventoryMappingHelper` 冗余字段批量补齐、权限点 `Mes.Inventories` 与 `Mes.Inventories.Adjust` 注册，总数 21）已完成；`IssueAsync` / `CompleteAsync` 已按 D-M4-16 / D-M4-17 在同一 UoW 内接入 `DeductAsync` / `ReceiveAsync`。HTTP 控制器、路由与响应包装待 S4 实现，契约以本节为冻结口径（`CompleteWorkOrderDto` 新增必填 `warehouseId`、可选 `batchNo` / `unitCost`，`IssueWorkOrderItemDto` 新增可选 `warehouseId`）。
 
 | 方法 | 路径 | 权限点 | 说明 |
 |---|---|---|---|

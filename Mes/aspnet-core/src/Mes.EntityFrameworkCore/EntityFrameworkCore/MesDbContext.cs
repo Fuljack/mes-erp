@@ -131,6 +131,19 @@ public class MesDbContext :
         builder.ApplyConfiguration(new InboundRecordConfiguration());
         builder.ApplyConfiguration(new OutboundRecordConfiguration());
         builder.ApplyConfiguration(new WarehouseLocationConfiguration());
+
+        /* D-M4-3：xmin 为 PostgreSQL 系统列，仅在 Npgsql 下映射为并发令牌。
+           SQLite（集成测试）没有系统列，无条件映射会生成 NOT NULL 的普通列，
+           插入台账时报 NOT NULL constraint failed，故按 provider 分支注册。 */
+        if (Database.IsNpgsql())
+        {
+            builder.Entity<InventoryLedger>()
+                .Property<uint>("xmin")
+                .HasColumnName("xmin")
+                .HasColumnType("xid")
+                .ValueGeneratedOnAddOrUpdate()
+                .IsConcurrencyToken();
+        }
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

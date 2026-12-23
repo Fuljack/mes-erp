@@ -6,6 +6,7 @@ using Mes.Inventories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Volo.Abp.DependencyInjection;
+using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.MultiTenancy;
 
 namespace Mes.EntityFrameworkCore.Repositories;
@@ -34,11 +35,11 @@ WHERE id = @id
   AND is_deleted = false
 FOR UPDATE;";
 
-    private readonly MesDbContext _dbContext;
+    private readonly IDbContextProvider<MesDbContext> _dbContextProvider;
 
-    public InventoryLedgerLockRepository(MesDbContext dbContext)
+    public InventoryLedgerLockRepository(IDbContextProvider<MesDbContext> dbContextProvider)
     {
-        _dbContext = dbContext;
+        _dbContextProvider = dbContextProvider;
     }
 
     /// <inheritdoc />
@@ -47,13 +48,46 @@ FOR UPDATE;";
         Guid warehouseId,
         CancellationToken cancellationToken = default)
     {
-        // 先确保处于事务中，锁才能覆盖到 UoW 提交/回滚
-        if (_dbContext.Database.CurrentTransaction == null)
+        // 必须经 DbContextProvider 取当前 UoW 的 DbContext，与仓储读写同源，
+        // 否则变更跟踪器不一致，后续 UpdateAsync 会因主键重复而抛 tracking 冲突。
+        var dbContext = await _dbContextProvider.GetDbContextAsync();
+
+        // SQLite（集成测试）没有 FOR UPDATE，也没有 xmin 系统列，且不允许嵌套事务：
+        // 只做读取，不做行锁，返回零版本号；一致性由唯一索引与单写者事务保证。
+        if (!dbContext.Database.IsNpgsql())
         {
-            await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            // 同一 UoW 内若台账已在变更跟踪器中（如测试预置期初库存），必须复用该实例，
+            // 否则后续 UpdateAsync 附加新实例会因主键相同而抛 tracking 冲突。
+            InventoryLedger trackedLedger = null;
+            foreach (var entry in dbContext.ChangeTracker.Entries<InventoryLedger>())
+            {
+                if (entry.Entity.MaterialId == materialId && entry.Entity.WarehouseId == warehouseId)
+                {
+                    trackedLedger = entry.Entity;
+                    break;
+                }
+            }
+
+            if (trackedLedger != null)
+            {
+                return new InventoryLedgerLock(trackedLedger, 0u);
+            }
+
+            var sqliteLedger = await dbContext.InventoryLedgers
+                .FirstOrDefaultAsync(
+                    l => l.MaterialId == materialId && l.WarehouseId == warehouseId,
+                    cancellationToken);
+
+            return sqliteLedger == null ? null : new InventoryLedgerLock(sqliteLedger, 0u);
         }
 
-        var ledger = await _dbContext.InventoryLedgers
+        // 先确保处于事务中，锁才能覆盖到 UoW 提交/回滚
+        if (dbContext.Database.CurrentTransaction == null)
+        {
+            await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        }
+
+        var ledger = await dbContext.InventoryLedgers
             .FirstOrDefaultAsync(
                 l => l.MaterialId == materialId && l.WarehouseId == warehouseId,
                 cancellationToken);
@@ -63,18 +97,21 @@ FOR UPDATE;";
             return null;
         }
 
-        var rowVersion = await LockRowAsync(ledger.Id, cancellationToken);
+        var rowVersion = await LockRowAsync(dbContext, ledger.Id, cancellationToken);
 
         // FOR UPDATE 之后回读：EF 实体可能来自加锁前的较早查询
-        await _dbContext.Entry(ledger).ReloadAsync(cancellationToken);
+        await dbContext.Entry(ledger).ReloadAsync(cancellationToken);
 
         return new InventoryLedgerLock(ledger, rowVersion);
     }
 
     /// <summary>对指定台账行加 <c>FOR UPDATE</c> 行锁，返回行版本号 xmin。</summary>
-    protected virtual async Task<uint> LockRowAsync(Guid ledgerId, CancellationToken cancellationToken)
+    protected virtual async Task<uint> LockRowAsync(
+        MesDbContext dbContext,
+        Guid ledgerId,
+        CancellationToken cancellationToken)
     {
-        var connection = _dbContext.Database.GetDbConnection();
+        var connection = dbContext.Database.GetDbConnection();
         var shouldClose = connection.State != ConnectionState.Open;
 
         if (shouldClose)
@@ -86,7 +123,7 @@ FOR UPDATE;";
         {
             await using var command = connection.CreateCommand();
             command.CommandText = LockRowSql;
-            command.Transaction = _dbContext.Database.CurrentTransaction?.GetDbTransaction();
+            command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
 
             var parameter = command.CreateParameter();
             parameter.ParameterName = "id";

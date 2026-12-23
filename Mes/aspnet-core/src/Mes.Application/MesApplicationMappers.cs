@@ -1,4 +1,5 @@
 using Mes.Boms;
+using Mes.Inventories;
 using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
@@ -72,4 +73,34 @@ public partial class MesApplicationMappers
     /// <summary>报工记录映射为报工 DTO（工序名称由应用层按路线补齐）。</summary>
     [MapperIgnoreTarget(nameof(WorkOrderReportDto.StepName))]
     public partial WorkOrderReportDto MapToWorkOrderReportDto(WorkOrderReport report);
+
+    /// <summary>库存台账映射为台账 DTO（物料 / 仓库冗余字段与安全库存标记由应用层批量补齐）。</summary>
+    [MapperIgnoreTarget(nameof(InventoryDto.MaterialCode))]
+    [MapperIgnoreTarget(nameof(InventoryDto.MaterialName))]
+    [MapperIgnoreTarget(nameof(InventoryDto.MaterialUnit))]
+    [MapperIgnoreTarget(nameof(InventoryDto.WarehouseName))]
+    [MapperIgnoreTarget(nameof(InventoryDto.SafetyStockQty))]
+    [MapperIgnoreTarget(nameof(InventoryDto.IsBelowSafetyStock))]
+    public partial InventoryDto MapToInventoryDto(InventoryLedger ledger);
+
+    /// <summary>库存流水映射为流水 DTO（物料 / 仓库冗余字段由应用层批量补齐）。</summary>
+    [MapperIgnoreTarget(nameof(StockTransactionDto.MaterialCode))]
+    [MapperIgnoreTarget(nameof(StockTransactionDto.MaterialName))]
+    [MapperIgnoreTarget(nameof(StockTransactionDto.MaterialUnit))]
+    [MapperIgnoreTarget(nameof(StockTransactionDto.WarehouseName))]
+    public partial StockTransactionDto MapToStockTransactionDto(StockTransaction transaction);
+
+    /// <summary>入库记录映射为入库记录 DTO（物料 / 仓库冗余字段由应用层批量补齐）。</summary>
+    [MapperIgnoreTarget(nameof(InboundRecordDto.MaterialCode))]
+    [MapperIgnoreTarget(nameof(InboundRecordDto.MaterialName))]
+    [MapperIgnoreTarget(nameof(InboundRecordDto.MaterialUnit))]
+    [MapperIgnoreTarget(nameof(InboundRecordDto.WarehouseName))]
+    public partial InboundRecordDto MapToInboundRecordDto(InboundRecord inboundRecord);
+
+    /// <summary>出库记录映射为出库记录 DTO（物料 / 仓库冗余字段由应用层批量补齐）。</summary>
+    [MapperIgnoreTarget(nameof(OutboundRecordDto.MaterialCode))]
+    [MapperIgnoreTarget(nameof(OutboundRecordDto.MaterialName))]
+    [MapperIgnoreTarget(nameof(OutboundRecordDto.MaterialUnit))]
+    [MapperIgnoreTarget(nameof(OutboundRecordDto.WarehouseName))]
+    public partial OutboundRecordDto MapToOutboundRecordDto(OutboundRecord outboundRecord);
 }

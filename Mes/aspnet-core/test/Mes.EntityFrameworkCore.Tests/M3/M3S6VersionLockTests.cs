@@ -3,9 +3,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using Mes.Boms;
 using Mes.EntityFrameworkCore;
+using Mes.Inventories;
 using Mes.Materials;
+using Mes.Warehouses;
 using Mes.WorkOrders;
 using Shouldly;
+using Volo.Abp.Domain.Repositories;
 using Xunit;
 
 namespace Mes.M3;
@@ -41,6 +44,9 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
         Guid childAId = Guid.Empty;
         Guid childBId = Guid.Empty;
         Guid childCId = Guid.Empty;
+        Guid seedWarehouseId = Guid.Empty;
+        Guid productId = Guid.Empty;
+        Guid v2HeaderId = Guid.Empty;
 
         await WithUnitOfWorkAsync(async () =>
         {
@@ -51,6 +57,7 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
             childAId = childA.Id;
             childBId = childB.Id;
             childCId = childC.Id;
+            productId = product.Id;
 
             // V1.0：A×1、B×2（损耗 5%），审批生效
             var v1 = await CreateBomAsync(product.Id, "V1.0", new[]
@@ -82,6 +89,7 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
                 (childC.Id, 1m, 0m)
             }, approve: false);
             v2.Status.ShouldBe(DocumentStatus.PendingApproval);
+            v2HeaderId = v2.Id;
 
             var voidedV1 = await _bomHeaderAppService.CancelAsync(v1HeaderId);
             voidedV1.Status.ShouldBe(DocumentStatus.Voided);
@@ -106,12 +114,26 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
             materialsAfterChange.Single(x => x.MaterialId == childBId).RemainingQty.ShouldBe(21m);
             materialsAfterChange.Any(x => x.MaterialId == childCId).ShouldBeFalse();
 
+        });
+
+        // 领料段单独起 UoW：种子台账须先提交，避免与 DeductAsync 内部的台账跟踪实例冲突
+        await WithUnitOfWorkAsync(async () =>
+        {
             // 已下达工单仍可正常领料（不被新版本牵动数量口径）
+            // M4-S3 起领料在同一 UoW 内扣库存（D-M4-16 口径 C），故需先备货仓与库存
+            seedWarehouseId = await NewWarehouseAsync("M3S6-WH-01", "版本锁定一号仓");
+            await SeedOnHandAsync(childBId, seedWarehouseId, 25m);
+
             var issued = await _workOrderAppService.IssueAsync(releasedOrderId, new IssueWorkOrderDto
             {
                 Items =
                 {
-                    new IssueWorkOrderItemDto { MaterialId = childBId, IssuedQty = 21m }
+                    new IssueWorkOrderItemDto
+                    {
+                        MaterialId = childBId,
+                        IssuedQty = 21m,
+                        WarehouseId = seedWarehouseId
+                    }
                 }
             });
             issued.Materials.Single(x => x.MaterialId == childBId).IssuedQty.ShouldBe(21m);
@@ -119,8 +141,8 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
 
             // 新版本对新建工单正常生效（证明确实换版，只是旧单锁定）
             var fresh = await _workOrderAppService.CreateAsync(
-                NewWorkOrder(product.Id, plannedQty: 5m, orderNo: "WO2026122200102"));
-            fresh.BomHeaderId.ShouldBe(v2.Id);
+                NewWorkOrder(productId, plannedQty: 5m, orderNo: "WO2026122200102"));
+            fresh.BomHeaderId.ShouldBe(v2HeaderId);
             fresh.BomVersionNo.ShouldBe("V2.0");
             fresh.MaterialCount.ShouldBe(2);
             fresh.Materials.Single(x => x.MaterialId == childAId).RequiredQty.ShouldBe(15m);
@@ -200,6 +222,27 @@ public class M3S6VersionLockTests : MesEntityFrameworkCoreTestBase
         }
 
         return await _bomHeaderAppService.ApproveAsync(header.Id);
+    }
+
+    /// <summary>新建仓库（M4-S3 起领料扣减需明确仓库，D-M4-16）。</summary>
+    private async Task<Guid> NewWarehouseAsync(string code, string name)
+    {
+        var repository = GetRequiredService<IRepository<Warehouse, Guid>>();
+        var warehouse = new Warehouse(GetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Create(), code, name);
+        await repository.InsertAsync(warehouse, autoSave: true);
+        return warehouse.Id;
+    }
+
+    /// <summary>
+    /// 预置期初库存：直接建台账行（不走 <c>InventoryManager.ReceiveAsync</c>，
+    /// 因其取号依赖 PostgreSQL 序列 SQL，SQLite 内存库无法执行，见 D-M3-7）。
+    /// </summary>
+    private async Task SeedOnHandAsync(Guid materialId, Guid warehouseId, decimal qty)
+    {
+        var repository = GetRequiredService<IRepository<InventoryLedger, Guid>>();
+        var ledger = new InventoryLedger(GetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Create(), materialId, warehouseId);
+        ledger.Increase(qty, DateTime.UtcNow);
+        await repository.InsertAsync(ledger, autoSave: true);
     }
 
     private static CreateWorkOrderDto NewWorkOrder(Guid productMaterialId, decimal plannedQty, string orderNo)

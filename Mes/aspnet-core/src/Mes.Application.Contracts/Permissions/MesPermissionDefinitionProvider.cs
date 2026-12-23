@@ -5,7 +5,8 @@ using Volo.Abp.Localization;
 namespace Mes.Permissions;
 
 /// <summary>
-/// 权限点注册（API规范.md §6.3：M1 基础数据 12 个 + M2 BOM 2 个，共 14 个）。
+/// 权限点注册（API规范.md §6.3：M1 基础数据 12 个 + M2 BOM 2 个 + M3 工单与生产执行 5 个
+/// + M4 库存 2 个，共 21 个，D-M4-6）。
 /// </summary>
 public class MesPermissionDefinitionProvider : PermissionDefinitionProvider
 {
@@ -39,6 +40,9 @@ public class MesPermissionDefinitionProvider : PermissionDefinitionProvider
 
         var production = myGroup.AddPermission(MesPermissions.Production.Default, L("Permission:Production"));
         production.AddChild(MesPermissions.Production.Execute, L("Permission:Production.Execute"));
+
+        var inventories = myGroup.AddPermission(MesPermissions.Inventories.Default, L("Permission:Inventories"));
+        inventories.AddChild(MesPermissions.Inventories.Adjust, L("Permission:Inventories.Adjust"));
     }
 
     private static LocalizableString L(string name)

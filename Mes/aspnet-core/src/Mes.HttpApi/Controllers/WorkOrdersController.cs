@@ -152,18 +152,19 @@ public class WorkOrdersController : MesController
 
     /// <summary>
     /// 完工入库：<c>InProgress</c> → <c>Completed</c>。前置条件为工序全部报工、实际产量达计划 95%、
-    /// 领料已核销；库存账务联动归 M4（D-M3-4）。
+    /// 领料已核销；通过后按入参 <c>warehouseId</c> 对产品物料入库 <c>actualOutput</c>（D-M4-17）。
     /// </summary>
     /// <param name="id">工单 ID</param>
+    /// <param name="input">入库参数：<c>warehouseId</c> 必填，<c>batchNo</c> / <c>unitCost</c> 可空</param>
     /// <response code="200">完工成功，返回更新后的工单</response>
-    /// <response code="400">存在未报工工序、产量低于阈值或领料未核销</response>
+    /// <response code="400">存在未报工工序、产量低于阈值或领料未核销；入库仓缺失（Mes:Warehouse:NotFound）</response>
     /// <response code="404">工单不存在，错误码 Mes:WorkOrder:NotFound</response>
-    /// <response code="409">当前状态不允许完工，错误码 Mes:WorkOrder:InvalidStateTransition</response>
+    /// <response code="409">当前状态不允许完工（Mes:WorkOrder:InvalidStateTransition）</response>
     [HttpPost("{id}/complete")]
     [Authorize(MesPermissions.Production.Execute)]
-    public virtual Task<WorkOrderDto> CompleteAsync(Guid id)
+    public virtual Task<WorkOrderDto> CompleteAsync(Guid id, CompleteWorkOrderDto input)
     {
-        return _workOrderAppService.CompleteAsync(id);
+        return _workOrderAppService.CompleteAsync(id, input);
     }
 
     /// <summary>

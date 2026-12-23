@@ -5,12 +5,15 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Mes.Boms;
 using Mes.EntityFrameworkCore;
+using Mes.Inventories;
 using Mes.Materials;
 using Mes.Permissions;
+using Mes.Warehouses;
 using Mes.WorkOrders;
 using Microsoft.AspNetCore.Authorization;
 using Shouldly;
 using Volo.Abp;
+using Volo.Abp.Domain.Repositories;
 using Xunit;
 
 namespace Mes.M3;
@@ -276,12 +279,15 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
     {
         var orderId = Guid.Empty;
         var childId = Guid.Empty;
+        var warehouseId = Guid.Empty;
 
         await WithUnitOfWorkAsync(async () =>
         {
             var product = await NewMaterialAsync("M3IT-P-ISSUE", "成品控制器");
             var child = await NewMaterialAsync("M3IT-C-ISSUE", "外壳组件");
             childId = child.Id;
+            warehouseId = await NewWarehouseAsync("M3IT-WH-ISSUE", "领料仓");
+            await SeedOnHandAsync(childId, warehouseId, 100m);
             await CreateApprovedBomAsync(product.Id, new[] { (child.Id, 1m, 0m) });
 
             var created = await _workOrderAppService.CreateAsync(
@@ -294,7 +300,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
                 {
                     Items = new List<IssueWorkOrderItemDto>
                     {
-                        new() { MaterialId = childId, IssuedQty = 1m }
+                        new() { MaterialId = childId, IssuedQty = 1m, WarehouseId = warehouseId }
                     }
                 }));
             draftIssueEx.Code.ShouldBe(MesDomainErrorCodes.WorkOrder.InvalidStateTransition);
@@ -308,7 +314,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
             {
                 Items = new List<IssueWorkOrderItemDto>
                 {
-                    new() { MaterialId = childId, IssuedQty = 4m }
+                    new() { MaterialId = childId, IssuedQty = 4m, WarehouseId = warehouseId }
                 }
             });
 
@@ -364,12 +370,15 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
     {
         var orderId = Guid.Empty;
         var childId = Guid.Empty;
+        var warehouseId = Guid.Empty;
 
         await WithUnitOfWorkAsync(async () =>
         {
             var product = await NewMaterialAsync("M3IT-P-COMPLETE", "成品控制器");
             var child = await NewMaterialAsync("M3IT-C-COMPLETE", "外壳组件");
             childId = child.Id;
+            warehouseId = await NewWarehouseAsync("M3IT-WH-COMPLETE", "完工仓");
+            await SeedOnHandAsync(childId, warehouseId, 100m);
             await CreateApprovedBomAsync(product.Id, new[] { (child.Id, 1m, 0m) });
 
             var created = await _workOrderAppService.CreateAsync(
@@ -387,7 +396,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
         await WithUnitOfWorkAsync(async () =>
         {
             var ex = await Should.ThrowAsync<BusinessException>(async () =>
-                await _workOrderAppService.CompleteAsync(orderId));
+                await _workOrderAppService.CompleteAsync(orderId, new CompleteWorkOrderDto { WarehouseId = warehouseId }));
 
             ex.Code.ShouldBe(MesDomainErrorCodes.WorkOrder.MaterialNotIssued);
         });
@@ -396,7 +405,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
         {
             await _workOrderAppService.IssueAsync(orderId, new IssueWorkOrderDto
             {
-                Items = new List<IssueWorkOrderItemDto> { new() { MaterialId = childId, IssuedQty = 100m } }
+                Items = new List<IssueWorkOrderItemDto> { new() { MaterialId = childId, IssuedQty = 100m, WarehouseId = warehouseId } }
             });
         });
 
@@ -404,7 +413,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
         await WithUnitOfWorkAsync(async () =>
         {
             var ex = await Should.ThrowAsync<BusinessException>(async () =>
-                await _workOrderAppService.CompleteAsync(orderId));
+                await _workOrderAppService.CompleteAsync(orderId, new CompleteWorkOrderDto { WarehouseId = warehouseId }));
 
             ex.Code.ShouldBe(MesDomainErrorCodes.WorkOrder.OutputBelowThreshold);
         });
@@ -417,7 +426,7 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
                 QualifiedQty = 10m
             });
 
-            var completed = await _workOrderAppService.CompleteAsync(orderId);
+            var completed = await _workOrderAppService.CompleteAsync(orderId, new CompleteWorkOrderDto { WarehouseId = warehouseId });
             completed.Status.ShouldBe(WorkOrderStatus.Completed);
             completed.ActualOutput.ShouldBe(100m);
             completed.ProgressPercent.ShouldBe(100m);
@@ -588,5 +597,26 @@ public class M3WorkOrderAppServiceTests : MesEntityFrameworkCoreTestBase
             PlannedEndDate = new DateTime(2026, 12, 26),
             OrderNo = orderNo
         };
+    }
+
+    /// <summary>新建仓库（M4-S3 起领料扣减与完工入库需明确仓库，D-M4-16 / D-M4-17）。</summary>
+    private async Task<Guid> NewWarehouseAsync(string code, string name)
+    {
+        var repository = GetRequiredService<IRepository<Warehouse, Guid>>();
+        var warehouse = new Warehouse(GetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Create(), code, name);
+        await repository.InsertAsync(warehouse, autoSave: true);
+        return warehouse.Id;
+    }
+
+    /// <summary>
+    /// 预置期初库存：直接建台账行（不走 <c>InventoryManager.ReceiveAsync</c>，
+    /// 因其取号依赖 PostgreSQL 序列 SQL，SQLite 内存库无法执行，见 D-M3-7）。
+    /// </summary>
+    private async Task SeedOnHandAsync(Guid materialId, Guid warehouseId, decimal qty)
+    {
+        var repository = GetRequiredService<IRepository<InventoryLedger, Guid>>();
+        var ledger = new InventoryLedger(GetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Create(), materialId, warehouseId);
+        ledger.Increase(qty, DateTime.UtcNow);
+        await repository.InsertAsync(ledger, autoSave: true);
     }
 }

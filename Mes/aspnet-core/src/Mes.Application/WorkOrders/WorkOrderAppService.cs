@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Mes.Boms;
+using Mes.Inventories;
 using Mes.Materials;
 using Mes.ProductionLines;
 using Mes.ProcessRoutes;
+using Mes.Warehouses;
 using Mes.Common;
 using Mes.Permissions;
 using Microsoft.AspNetCore.Authorization;
@@ -34,7 +36,9 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
     private readonly IRepository<ProductionLine, Guid> _productionLineRepository;
     private readonly IRepository<ProcessRoute, Guid> _processRouteRepository;
     private readonly IRepository<BomHeader, Guid> _bomHeaderRepository;
+    private readonly IRepository<Warehouse, Guid> _warehouseRepository;
     private readonly WorkOrderManager _workOrderManager;
+    private readonly InventoryManager _inventoryManager;
     private readonly MesApplicationMappers _mappers;
 
     public WorkOrderAppService(
@@ -43,7 +47,9 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
         IRepository<ProductionLine, Guid> productionLineRepository,
         IRepository<ProcessRoute, Guid> processRouteRepository,
         IRepository<BomHeader, Guid> bomHeaderRepository,
+        IRepository<Warehouse, Guid> warehouseRepository,
         WorkOrderManager workOrderManager,
+        InventoryManager inventoryManager,
         MesApplicationMappers mappers)
     {
         _workOrderRepository = workOrderRepository;
@@ -51,7 +57,9 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
         _productionLineRepository = productionLineRepository;
         _processRouteRepository = processRouteRepository;
         _bomHeaderRepository = bomHeaderRepository;
+        _warehouseRepository = warehouseRepository;
         _workOrderManager = workOrderManager;
+        _inventoryManager = inventoryManager;
         _mappers = mappers;
     }
 
@@ -201,6 +209,12 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
                 .WithData("targetStatus", WorkOrderStatus.InProgress.ToString());
         }
 
+        // 先完成聚合根数量校验（超出待领数量等），再按 D-M4-16 口径 C 解析来源仓并扣库存；
+        // 两者同一 UoW，库存不足时工单侧数量累加一并回滚（D-M4-7）。
+        // 落地顺序固定为「聚合根校验 → 扣库存 → 写回工单」：生产环境由 UoW 事务保证原子，
+        // 同时避免 SQLite 集成测试禁用 UoW 事务时留下「已累加领料但未扣库存」的中间态。
+        var deductions = new List<(Guid MaterialId, decimal Qty, Guid? WarehouseId)>();
+
         foreach (var item in input.Items)
         {
             var line = order.FindMaterialByMaterial(item.MaterialId)
@@ -208,10 +222,23 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
                            .WithData("materialId", item.MaterialId);
 
             order.IssueMaterial(line.Id, item.IssuedQty);
+            deductions.Add((item.MaterialId, item.IssuedQty, item.WarehouseId));
+        }
+
+        foreach (var deduction in deductions)
+        {
+            var warehouseId = await ResolveIssueWarehouseAsync(deduction.MaterialId, deduction.WarehouseId);
+            await _inventoryManager.DeductAsync(new DeductInventoryInput(
+                deduction.MaterialId,
+                warehouseId,
+                deduction.Qty,
+                order.OrderNo,
+                OutboundTargetType.Production));
         }
 
         // 领料只累加数量，不触发状态流转：Released → InProgress 由首次报工触发（需求文档 §11.2 / M3-S0 状态表）。
         await _workOrderRepository.UpdateAsync(order, autoSave: true);
+
         return await MapSingleAsync(order);
     }
 
@@ -255,15 +282,80 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
     }
 
     /// <summary>
-    /// 完工入库前置校验：所有工序已报工 + 实际产出达到计划产量 95% + 领料全部核销
-    /// （InProgress → Completed）。库存冲减与入库记账按 D-M3-4 归 M4。
+    /// 完工入库（D-M4-17 口径 A：入库仓与批次号由入参指定）。
+    /// 同一 UoW 内先由 <see cref="WorkOrderManager"/> 完成状态流转与前置校验，
+    /// 再按实际产出 <c>ActualOutput</c> 对产品物料执行入库记账（D-M4-7：领域层不反向依赖 M3）。
     /// </summary>
     [Authorize(MesPermissions.Production.Execute)]
-    public virtual async Task<WorkOrderDto> CompleteAsync(Guid id)
+    public virtual async Task<WorkOrderDto> CompleteAsync(Guid id, CompleteWorkOrderDto input)
     {
+        if (!input.WarehouseId.HasValue || input.WarehouseId.Value == Guid.Empty)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Warehouse.NotFound)
+                .WithData("warehouseId", Guid.Empty);
+        }
+
+        var warehouseId = input.WarehouseId.Value;
+        await EnsureWarehouseExistsAsync(warehouseId);
+
         var order = await GetOrderAsync(id, includeDetails: true);
         order = await _workOrderManager.CompleteAsync(order);
+
+        if (order.ActualOutput > 0)
+        {
+            await _inventoryManager.ReceiveAsync(new ReceiveInventoryInput(
+                order.ProductMaterialId,
+                warehouseId,
+                order.ActualOutput,
+                order.OrderNo,
+                InboundSourceType.Production,
+                input.BatchNo,
+                input.UnitCost));
+        }
+
         return await MapSingleAsync(order);
+    }
+
+    /// <summary>
+    /// 解析领料来源仓（D-M4-16 口径 C）：入参指定优先，留空时回落物料默认仓；
+    /// 两者皆空或物料不存在时抛 <c>Mes:Material:DefaultWarehouseNotFound</c> 语义的仓库缺失错误。
+    /// </summary>
+    private async Task<Guid> ResolveIssueWarehouseAsync(Guid materialId, Guid? warehouseIdFromInput)
+    {
+        if (warehouseIdFromInput.HasValue && warehouseIdFromInput.Value != Guid.Empty)
+        {
+            await EnsureWarehouseExistsAsync(warehouseIdFromInput.Value);
+            return warehouseIdFromInput.Value;
+        }
+
+        var material = await _materialRepository.FindAsync(materialId);
+        if (material == null)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.NotFound).WithData("materialId", materialId);
+        }
+
+        if (!material.DefaultWarehouseId.HasValue || material.DefaultWarehouseId.Value == Guid.Empty)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.DefaultWarehouseNotFound)
+                .WithData("materialId", materialId);
+        }
+
+        await EnsureWarehouseExistsAsync(material.DefaultWarehouseId.Value);
+        return material.DefaultWarehouseId.Value;
+    }
+
+    /// <summary>校验仓库存在且可用（未软删除），不存在时抛 <c>Mes:Warehouse:NotFound</c>。</summary>
+    private async Task EnsureWarehouseExistsAsync(Guid warehouseId)
+    {
+        if (warehouseId == Guid.Empty)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Warehouse.NotFound).WithData("warehouseId", warehouseId);
+        }
+
+        if (await _warehouseRepository.FindAsync(warehouseId) == null)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Warehouse.NotFound).WithData("warehouseId", warehouseId);
+        }
     }
 
     private async Task<WorkOrder> GetOrderAsync(Guid id, bool includeDetails)

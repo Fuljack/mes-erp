@@ -37,13 +37,8 @@ public class InventoryLedgerConfiguration : IEntityTypeConfiguration<InventoryLe
         b.Property(x => x.IsDeleted).HasDefaultValue(false);
 
         // D-M4-3：行级事务版本号 xmin 作为乐观锁令牌，与 SELECT ... FOR UPDATE 并用。
-        // Npgsql 10 已移除 UseXminAsConcurrencyToken 扩展，官方等价写法为显式映射系统列：
-        // 列名 xmin + 类型 xid + 值由数据库生成 + 并发令牌。xmin 是 PostgreSQL 系统列，迁移不会创建该列。
-        b.Property<uint>("xmin")
-            .HasColumnName("xmin")
-            .HasColumnType("xid")
-            .ValueGeneratedOnAddOrUpdate()
-            .IsConcurrencyToken();
+        // xmin 是 PostgreSQL 系统列，只在 Npgsql 下有效，映射统一放在 MesDbContext.OnModelCreating
+        // 的 provider 分支中注册（SQLite 无该系统列，无条件映射会导致插入台账失败）。
 
         // 可用量为 on_hand_qty - reserved_qty，不落库
         b.Ignore(x => x.AvailableQty);

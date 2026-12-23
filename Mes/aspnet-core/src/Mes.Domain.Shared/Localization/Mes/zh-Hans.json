@@ -111,6 +111,8 @@
     "Permission:WorkOrders.Manage": "工单管理",
     "Permission:Production": "生产执行",
     "Permission:Production.Execute": "生产执行：领料与完工入库",
+    "Permission:Inventories": "库存查询",
+    "Permission:Inventories.Adjust": "库存盘点调整",
     "Mes:Inventory:InsufficientStock": "库存不足：可用量 {availableQty}，本次需要 {requiredQty}，请减少领用量或补充库存后重试。",
     "Mes:Inventory:ConcurrencyConflict": "库存已被其他操作修改，本次更新未生效，请刷新后重试。",
     "Mes:Inventory:NegativeOnHand": "库存不能为负：当前在库 {onHandQty}，本次扣减 {deductQty}。",
