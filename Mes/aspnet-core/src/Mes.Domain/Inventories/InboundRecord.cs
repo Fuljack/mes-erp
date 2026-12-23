@@ -48,7 +48,8 @@ public class InboundRecord : FullAuditedAggregateRoot<Guid>, IMultiTenant
         string sourceDocNo,
         Guid materialId,
         Guid warehouseId,
-        decimal qty)
+        decimal qty,
+        string? batchNo = null)
         : base(id)
     {
         SourceType = sourceType;
@@ -56,5 +57,6 @@ public class InboundRecord : FullAuditedAggregateRoot<Guid>, IMultiTenant
         MaterialId = materialId;
         WarehouseId = warehouseId;
         Qty = qty;
+        BatchNo = batchNo;
     }
 }

@@ -23,6 +23,18 @@ public class DocumentNumberGenerator : DomainService
     /// <summary>工单号默认前缀。</summary>
     public const string WorkOrderPrefix = "WO";
 
+    /// <summary>入库单据类型（M4-S2，数据库设计.md §4.17 doc_type 取值）。</summary>
+    public const string InboundDocType = "Inbound";
+
+    /// <summary>入库单号默认前缀（M4-S2 约定：IN + yyyyMMdd + 5 位流水）。</summary>
+    public const string InboundPrefix = "IN";
+
+    /// <summary>盘点调整单据类型（D-M4-8：不建调整单表，由 Adjustment 流水凭证承载）。</summary>
+    public const string StockAdjustDocType = "StockAdjust";
+
+    /// <summary>盘点调整单号默认前缀（D-M4-8：SA + yyyyMMdd + 5 位流水）。</summary>
+    public const string StockAdjustPrefix = "SA";
+
     /// <summary>流水号位数，不足左侧补零（A1：5 位）。</summary>
     public const int SequenceDigits = 5;
 
@@ -101,6 +113,26 @@ public class DocumentNumberGenerator : DomainService
         CancellationToken cancellationToken = default)
     {
         return GenerateAsync(WorkOrderDocType, WorkOrderPrefix, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// 取入库单号：默认前缀 IN、按序列配置的周期重置（M4-S2 完工入库 / 盘盈入库共用）。
+    /// </summary>
+    public virtual Task<string> GenerateInboundNoAsync(
+        DateTime? now = null,
+        CancellationToken cancellationToken = default)
+    {
+        return GenerateAsync(InboundDocType, InboundPrefix, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// 取盘点调整单号：默认前缀 SA（D-M4-8：调整不建单据表，该号写入流水 reference_doc_no）。
+    /// </summary>
+    public virtual Task<string> GenerateStockAdjustNoAsync(
+        DateTime? now = null,
+        CancellationToken cancellationToken = default)
+    {
+        return GenerateAsync(StockAdjustDocType, StockAdjustPrefix, now, cancellationToken);
     }
 
     /// <summary>

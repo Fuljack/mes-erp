@@ -279,6 +279,37 @@ public static class MesDomainErrorCodes
         public const string NumberGenerationFailed = "Mes:Document:NumberGenerationFailed";
     }
 
+    /// <summary>库存相关错误码（M4 库存管理，《M4-S0-上下文装载与任务拆解.md》§3.4）。</summary>
+    public static class Inventory
+    {
+        /// <summary>可用量不足，领料扣减被拒绝（409，T-INV-02）。不落任何流水。</summary>
+        public const string InsufficientStock = "Mes:Inventory:InsufficientStock";
+
+        /// <summary>扣减过程中台账行版本漂移（409，D-M4-3，由 AbpDbConcurrencyException 转换而来）。</summary>
+        public const string ConcurrencyConflict = "Mes:Inventory:ConcurrencyConflict";
+
+        /// <summary>扣减后库存将小于 0，领域层硬约束拒绝（409，T-INV-08）。</summary>
+        public const string NegativeOnHand = "Mes:Inventory:NegativeOnHand";
+
+        /// <summary>库存数量非法：非正数或精度越界（400）。</summary>
+        public const string InvalidQty = "Mes:Inventory:InvalidQty";
+
+        /// <summary>盘点实盘数量非法：为负或格式不正确（400）。</summary>
+        public const string InvalidAdjustQty = "Mes:Inventory:InvalidAdjustQty";
+
+        /// <summary>盘点无差额，返回当前快照并附提示，不视为错误（T-INV-06）。</summary>
+        public const string AdjustNoDifference = "Mes:Inventory:AdjustNoDifference";
+
+        /// <summary>红冲不被允许：单据非 Completed、被冲销流水本身是 Reversal，或已红冲过（409，D-M4-4）。</summary>
+        public const string ReversalNotAllowed = "Mes:Inventory:ReversalNotAllowed";
+
+        /// <summary>被冲销的原流水不存在或已删除（400，D-M4-4）。</summary>
+        public const string OriginalTransactionMissing = "Mes:Inventory:OriginalTransactionMissing";
+
+        /// <summary>物料 + 仓库无台账行（404），仅用于必须有既有库存的出库场景。</summary>
+        public const string LedgerNotFound = "Mes:Inventory:LedgerNotFound";
+    }
+
     /// <summary>通用查询参数错误码（列表查询 Sorting / 分页口径，API规范.md §4.2）。</summary>
     public static class Querying
     {

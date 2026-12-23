@@ -58,7 +58,10 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
         Guid materialId,
         Guid warehouseId,
         decimal qty,
-        DateTime createTime)
+        DateTime createTime,
+        string? referenceDocNo = null,
+        decimal? unitCost = null,
+        Guid? originalTransactionId = null)
         : base(id)
     {
         TransactionType = transactionType;
@@ -66,5 +69,8 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
         WarehouseId = warehouseId;
         Qty = qty;
         CreateTime = createTime;
+        ReferenceDocNo = referenceDocNo;
+        UnitCost = unitCost;
+        OriginalTransactionId = originalTransactionId;
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
@@ -48,5 +49,87 @@ public class InventoryLedger : FullAuditedAggregateRoot<Guid>, IMultiTenant
         WarehouseId = warehouseId;
         OnHandQty = 0m;
         ReservedQty = 0m;
+    }
+
+    /// <summary>
+    /// 领料出库的前置校验（T-INV-02）：可用量不足时抛
+    /// <see cref="MesDomainErrorCodes.Inventory.InsufficientStock"/>，调用方不得再写任何流水。
+    /// </summary>
+    public void EnsureCanDeduct(decimal qty)
+    {
+        EnsurePositiveQuantity(qty);
+
+        if (AvailableQty < qty)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Inventory.InsufficientStock)
+                .WithData("materialId", MaterialId)
+                .WithData("warehouseId", WarehouseId)
+                .WithData("availableQty", AvailableQty)
+                .WithData("requiredQty", qty);
+        }
+    }
+
+    /// <summary>
+    /// 增加在库数量（完工入库、盘盈、红冲冲回）。
+    /// </summary>
+    public void Increase(decimal qty, DateTime now)
+    {
+        EnsurePositiveQuantity(qty);
+
+        OnHandQty += qty;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// 扣减在库数量（领料出库、盘亏）。扣减后小于 0 直接抛
+    /// <see cref="MesDomainErrorCodes.Inventory.NegativeOnHand"/>，与 DB CHECK
+    /// chk_ledger_onhand_nonneg 形成双保证（T-INV-08，D-M4-9）。
+    /// </summary>
+    public void Decrease(decimal qty, DateTime now)
+    {
+        EnsurePositiveQuantity(qty);
+
+        var after = OnHandQty - qty;
+        if (after < 0m)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Inventory.NegativeOnHand)
+                .WithData("materialId", MaterialId)
+                .WithData("warehouseId", WarehouseId)
+                .WithData("onHandQty", OnHandQty)
+                .WithData("deductQty", qty);
+        }
+
+        OnHandQty = after;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// 按带符号差额调整在库数量：正数走 <see cref="Increase"/>、负数走 <see cref="Decrease"/>，
+    /// 0 视为无变动不触发任何修改（T-INV-06）。
+    /// </summary>
+    public void ApplyDelta(decimal delta, DateTime now)
+    {
+        if (delta > 0m)
+        {
+            Increase(delta, now);
+        }
+        else if (delta < 0m)
+        {
+            Decrease(-delta, now);
+        }
+    }
+
+    private void Touch(DateTime now)
+    {
+        LastUpdatedTime = now;
+    }
+
+    private static void EnsurePositiveQuantity(decimal qty)
+    {
+        if (qty <= 0m)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Inventory.InvalidQty)
+                .WithData("qty", qty);
+        }
     }
 }

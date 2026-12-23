@@ -110,6 +110,15 @@
     "Permission:WorkOrders": "工单查询",
     "Permission:WorkOrders.Manage": "工单管理",
     "Permission:Production": "生产执行",
-    "Permission:Production.Execute": "生产执行：领料与完工入库"
+    "Permission:Production.Execute": "生产执行：领料与完工入库",
+    "Mes:Inventory:InsufficientStock": "库存不足：可用量 {availableQty}，本次需要 {requiredQty}，请减少领用量或补充库存后重试。",
+    "Mes:Inventory:ConcurrencyConflict": "库存已被其他操作修改，本次更新未生效，请刷新后重试。",
+    "Mes:Inventory:NegativeOnHand": "库存不能为负：当前在库 {onHandQty}，本次扣减 {deductQty}。",
+    "Mes:Inventory:InvalidQty": "库存数量必须大于 0，且最多保留 4 位小数，当前值 {qty}。",
+    "Mes:Inventory:InvalidAdjustQty": "实盘数量不能为负，且最多保留 4 位小数，当前值 {countedQty}。",
+    "Mes:Inventory:AdjustNoDifference": "盘点无差异，无需生成调整流水。",
+    "Mes:Inventory:ReversalNotAllowed": "该流水不允许红冲：{reason}。",
+    "Mes:Inventory:OriginalTransactionMissing": "待红冲的库存流水不存在或已被删除。",
+    "Mes:Inventory:LedgerNotFound": "物料 {materialId} 在仓库 {warehouseId} 下没有库存台账，请先入库建账。"
   }
 }

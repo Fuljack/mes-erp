@@ -3,6 +3,7 @@ using Mes.Boms;
 using Mes.Documents;
 using Mes.EntityFrameworkCore.Conventions;
 using Mes.EntityFrameworkCore.EntityConfigurations;
+using Mes.Inventories;
 using Mes.Materials;
 using Mes.ProcessRoutes;
 using Mes.ProductionLines;
@@ -49,6 +50,13 @@ public class MesDbContext :
     public DbSet<WorkOrderMaterial> WorkOrderMaterials { get; set; }
     public DbSet<WorkOrderReport> WorkOrderReports { get; set; }
     public DbSet<DocumentSequence> DocumentSequences { get; set; }
+
+    /* M4 库存管理：台账、流水、出入库记录、库位（五张业务表，均为独立聚合根） */
+    public DbSet<InventoryLedger> InventoryLedgers { get; set; }
+    public DbSet<StockTransaction> StockTransactions { get; set; }
+    public DbSet<InboundRecord> InboundRecords { get; set; }
+    public DbSet<OutboundRecord> OutboundRecords { get; set; }
+    public DbSet<WarehouseLocation> WarehouseLocations { get; set; }
 
     #region Entities from the modules
 
@@ -116,6 +124,13 @@ public class MesDbContext :
         builder.ApplyConfiguration(new WorkOrderMaterialConfiguration());
         builder.ApplyConfiguration(new WorkOrderReportConfiguration());
         builder.ApplyConfiguration(new DocumentSequenceConfiguration());
+
+        /* M4 库存管理：五张库存业务表的 FluentAPI 配置 */
+        builder.ApplyConfiguration(new InventoryLedgerConfiguration());
+        builder.ApplyConfiguration(new StockTransactionConfiguration());
+        builder.ApplyConfiguration(new InboundRecordConfiguration());
+        builder.ApplyConfiguration(new OutboundRecordConfiguration());
+        builder.ApplyConfiguration(new WarehouseLocationConfiguration());
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

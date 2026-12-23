@@ -207,6 +207,13 @@ GET /api/app/materials?Filter=铝&Sorting=code%20asc&SkipCount=0&MaxResultCount=
 | `Mes:WorkOrder:StepNotReported` | 400 | 存在未报工的工序 |
 | `Mes:Inventory:InsufficientStock` | 409 | 库存不足以支撑本次领料 |
 | `Mes:Inventory:ConcurrencyConflict` | 409 | 乐观锁版本号不一致，库存被并发修改 |
+| `Mes:Inventory:NegativeOnHand` | 409 | 台账扣减后为负（领域不变量兜底，应用层应已被 `InsufficientStock` 拦截） |
+| `Mes:Inventory:InvalidQty` | 400 | 数量非法：非正数或小数位超过 4 位 |
+| `Mes:Inventory:InvalidAdjustQty` | 400 | 盘点实盘数量非法（负数） |
+| `Mes:Inventory:AdjustNoDifference` | 409 | 盘点差额为 0，无需调整 |
+| `Mes:Inventory:ReversalNotAllowed` | 409 | 红冲被拒：来源单据未 `Completed` 或该流水已红冲 |
+| `Mes:Inventory:OriginalTransactionMissing` | 404 | 红冲引用的原流水不存在 |
+| `Mes:Inventory:LedgerNotFound` | 404 | 物料在目标仓库无台账，无法出库/调整 |
 | `Mes:Document:NumberGenerationFailed` | 500 | 单据号流水生成失败 |
 
 ---
@@ -707,6 +714,8 @@ POST /api/app/work-orders/{id}/report
 ### 8.4 M4 库存 `/api/app`（D-M4-1 裁定：沿用 D-M2-1 的 ABP 自动 API 前缀）
 
 覆盖表：`app_inventory_ledgers`、`app_stock_transactions`、`app_inbound_records`、`app_outbound_records`、`app_warehouse_locations`。
+
+> 实现状态（2026-12-23）：M4-S1 数据层、S2 领域层（`InventoryManager` 四方法、台账行锁、红冲）已完成，本节接口契约与权限点尚未落地，待 S3 应用层（`InventoryAppService` + 权限点 `Mes.Inventories`、`Mes.Inventories.Adjust` 注册）与 S4 控制器实现，契约以本节为冻结口径。
 
 | 方法 | 路径 | 权限点 | 说明 |
 |---|---|---|---|

@@ -102,6 +102,15 @@
     "Permission:WorkOrders": "Work orders",
     "Permission:WorkOrders.Manage": "Manage work orders",
     "Permission:Production": "Production execution",
-    "Permission:Production.Execute": "Execute production: issue materials and complete"
+    "Permission:Production.Execute": "Execute production: issue materials and complete",
+    "Mes:Inventory:InsufficientStock": "Insufficient stock: available {availableQty}, required {requiredQty}. Reduce the quantity or replenish stock and try again.",
+    "Mes:Inventory:ConcurrencyConflict": "The stock was modified by another operation and this update did not apply. Please refresh and try again.",
+    "Mes:Inventory:NegativeOnHand": "Stock cannot be negative: on hand {onHandQty}, requested deduction {deductQty}.",
+    "Mes:Inventory:InvalidQty": "Quantity must be greater than 0 with at most 4 decimal places, current value {qty}.",
+    "Mes:Inventory:InvalidAdjustQty": "Counted quantity cannot be negative and supports at most 4 decimal places, current value {countedQty}.",
+    "Mes:Inventory:AdjustNoDifference": "No difference found in stocktaking, no adjustment transaction is needed.",
+    "Mes:Inventory:ReversalNotAllowed": "This transaction cannot be reversed: {reason}.",
+    "Mes:Inventory:OriginalTransactionMissing": "The stock transaction to reverse does not exist or has been deleted.",
+    "Mes:Inventory:LedgerNotFound": "No stock ledger exists for material {materialId} in warehouse {warehouseId}. Receive stock first to create one."
   }
 }
