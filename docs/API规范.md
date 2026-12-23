@@ -17,7 +17,7 @@
 | M1 基础数据 | `app` | 物料、工艺路线、工序、车间、产线 | §3 M1 |
 | M2 BOM | `bom` | BOM 主数据、BOM 明细、展开计算 | §3 M2 |
 | M3 生产工单 | `workorder` | 工单、领料、报工、完工入库 | §3 M3 |
-| M4 库存 | `inventory` | 库存台账、出入库流水、盘点调整 | §3 M4 |
+| M4 库存 | `app` | 库存台账、出入库流水、入库/出库记录、盘点调整、库位（D-M4-1 裁定：沿用 `/api/app`） | §3 M4 |
 
 - 实体段使用**复数小写连字符**形式：`materials`、`bom-headers`、`work-orders`、`stock-transactions`。
 - 业务动作以「实体 ID + 动词」作为子资源路径，例如 `/api/app/work-orders/{id}/release`，不使用 `?action=xxx` 这类查询参数承载写操作。
@@ -248,7 +248,7 @@ Authorization: Bearer <access_token>
 
 ### 6.3 权限点
 
-权限点通过 `PermissionDefinition` 在代码中定义（不入库，需求文档 §5），命名格式 `Mes.{资源}.{动作}`。权限点共 19 个，其中 M1 基础数据 12 个（物料 4 个、仓库 2 个、工艺路线 2 个、车间 2 个、产线 2 个），M2 至 M4 共 7 个：
+权限点通过 `PermissionDefinition` 在代码中定义（不入库，需求文档 §5），命名格式 `Mes.{资源}.{动作}`。权限点共 21 个，其中 M1 基础数据 12 个（物料 4 个、仓库 2 个、工艺路线 2 个、车间 2 个、产线 2 个），M2 2 个（`Mes.Boms` / `Mes.Boms.Manage`），M3 3 个（`Mes.WorkOrders` / `Mes.WorkOrders.Manage` / `Mes.Production.Execute`），M4 2 个（`Mes.Inventories` / `Mes.Inventories.Adjust`，D-M4-6 口径）：
 
 | 权限点 | 说明 |
 |---|---|
@@ -704,22 +704,24 @@ POST /api/app/work-orders/{id}/report
 6. `actualHours` / `actualOutput` 为累计值（需求文档 §12.2）；`progressPercent = actualOutput / plannedQty × 100` 保留 2 位小数，`plannedQty ≤ 0` 时返回 0。多工序重复报工会使累计值超过计划产量，`progressPercent` 可能大于 100，展示层自行截断。
 7. 状态码归属：`NotFound` → 404；`OrderNoDuplicated` / `OrderNoImmutable` / `InvalidStateTransition` / `BomVersionObsolete` → 409；其余工单业务校验 → 400（与 §5.3 表格一致）。
 
-### 8.4 M4 库存 `/api/inventory`
+### 8.4 M4 库存 `/api/app`（D-M4-1 裁定：沿用 D-M2-1 的 ABP 自动 API 前缀）
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| `GET` | `/api/inventory/inventories` | 库存台账，支持 `materialId`、`warehouseId`、`belowSafetyStock` |
-| `GET` | `/api/inventory/stock-transactions` | 出入库流水，支持 `materialId`、`type`、`referenceDocNo`、时间区间 |
-| `GET` | `/api/inventory/inbound-records` | 入库记录列表 |
-| `GET` | `/api/inventory/outbound-records` | 出库记录列表 |
-| `POST` | `/api/inventory/stock-transactions/adjust` | 盘点调整（生成 `Adjustment` 流水并修正台账） |
+覆盖表：`app_inventory_ledgers`、`app_stock_transactions`、`app_inbound_records`、`app_outbound_records`、`app_warehouse_locations`。
+
+| 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|
+| GET | `/api/app/inventories` | `Mes.Inventories` | 库存台账，参数 `materialId`、`warehouseId`、`belowSafetyStock` |
+| GET | `/api/app/stock-transactions` | `Mes.Inventories` | 出入库流水，参数 `materialId`、`type`、`referenceDocNo`、时间区间 |
+| GET | `/api/app/inbound-records` | `Mes.Inventories` | 入库记录列表 |
+| GET | `/api/app/outbound-records` | `Mes.Inventories` | 出库记录列表 |
+| POST | `/api/app/stock-transactions/adjust` | `Mes.Inventories.Adjust` | 盘点调整（生成 `Adjustment` 流水并修正台账） |
+| GET | `/api/app/warehouse-locations` | `Mes.Warehouses` | 库位只读列表，复用 M1 权限点（D-M4-10） |
 
 查询库存台账：
-
+```json
+GET /api/app/inventories?materialId=a1b2c3d4-0001-4000-8000-000000000001&Sorting=onHandQty%20asc&SkipCount=0&MaxResultCount=20
 ```
-GET /api/inventory/inventories?materialId=a1b2c3d4-0001-4000-8000-000000000001&Sorting=onHandQty%20asc&SkipCount=0&MaxResultCount=20
-```
-
+响应：
 ```json
 {
   "success": true,
@@ -734,22 +736,24 @@ GET /api/inventory/inventories?materialId=a1b2c3d4-0001-4000-8000-000000000001&S
         "materialCode": "SA-FC-001",
         "warehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
         "onHandQty": 128.0000,
-        "reservedQty": 100.0000,
-        "availableQty": 28.0000,
+        "reservedQty": 0.0000,
+        "availableQty": 128.0000,
         "lastUpdatedTime": "2026-12-13T08:30:00Z"
       }
-    ]
-  },
-  "errors": []
+    ],
+    "errors": []
+  }
 }
 ```
+`items[]` 关键字段：`materialId`、`materialCode`、`warehouseId`、`onHandQty`、`reservedQty`、`availableQty`、`lastUpdatedTime`。
 
-> `availableQty` 为派生字段（`onHandQty - reservedQty`），供前端直接展示，不作为独立列持久化。
+- `availableQty = onHandQty - reservedQty`，为 DTO 计算属性，不落库。
+- D-M4-11 口径：本期未启用预占，`reservedQty` 恒为 `0`，`availableQty` 数值上等于 `onHandQty`；前端按两列独立展示，不做「可用量必须小于在库量」的断言。
+- D-M4-12 口径：`belowSafetyStock=true` 由仓储层 `JOIN app_materials ON material_id` 过滤 `onHandQty < safetyStockQty`，台账表不冗余安全库存阈值。
 
 盘点调整：
-
 ```json
-POST /api/inventory/stock-transactions/adjust
+POST /api/app/stock-transactions/adjust
 {
   "materialId": "a1b2c3d4-0001-4000-8000-000000000001",
   "warehouseId": "3f1c2b8e-9a4d-4e21-b7c6-0d5e8f1a2b3c",
@@ -757,10 +761,12 @@ POST /api/inventory/stock-transactions/adjust
   "reason": "月度盘点差异"
 }
 ```
+服务端按 `countedQty - onHandQty` 计算差额，写入 `TransactionType=Adjustment` 流水并同步台账；差额为 0 时不产生流水，返回当前台账快照并附提示文案，不抛异常。
 
-服务端按 `countedQty - onHandQty` 计算差额，写入一条 `TransactionType = Adjustment` 的流水并同步台账；差额为 0 时不产生流水，返回当前台账快照。
+D-M4-8 口径：本期不建独立调整单表，「调整单」由该 `Adjustment` 流水凭证承载，`referenceDocNo` 填 `SA + yyyyMMdd + 5 位流水`（复用 `DocumentNumberGenerator`，`docType=StockAdjust`），`reason` 承载调整原因。
 
----
+状态码归属：`InsufficientStock`、`ConcurrencyConflict`、`NegativeOnHand`、`ReversalNotAllowed` → 409；`InvalidAdjustQty`、`OriginalTransactionMissing` → 400；`LedgerNotFound` → 404。并发失败笔的判定口径见《测试策略.md》T-INV-03（D-M4-3：断言 409 且 `message` 含「刷新后重试」，不锁定单一错误码）。
+
 
 ## 9. 接口设计自检清单
 
