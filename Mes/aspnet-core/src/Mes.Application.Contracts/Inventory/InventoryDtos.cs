@@ -302,3 +302,43 @@ public class StockAdjustResultDto
     /// <summary>提示文案：无差额时返回本地化的「无差异」提示，否则为 null。</summary>
     public string? Message { get; set; }
 }
+
+/// <summary>
+/// 库位 DTO（M4-S5，D-M4-2 / D-M4-20）：库位只作仓库下的主数据展示，不含任何库存数量。
+/// </summary>
+public class WarehouseLocationDto
+{
+    /// <summary>库位 ID。</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>所属仓库 ID。</summary>
+    public Guid WarehouseId { get; set; }
+
+    /// <summary>所属仓库名称（冗余字段，应用层补齐）。</summary>
+    public string? WarehouseName { get; set; }
+
+    /// <summary>库位编码，同一仓库内唯一。</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>库位名称，可空。</summary>
+    public string? Name { get; set; }
+
+    /// <summary>是否启用。</summary>
+    public bool IsActive { get; set; }
+
+    /// <summary>创建时间。</summary>
+    public DateTime CreationTime { get; set; }
+}
+
+/// <summary>库位列表查询入参（只读，D-M4-20）。</summary>
+public class GetWarehouseLocationsInput : PagedAndSortedResultRequestDto
+{
+    /// <summary>库位编码 / 名称模糊过滤。</summary>
+    public string? Filter { get; set; }
+
+    /// <summary>按仓库精确过滤。</summary>
+    public Guid? WarehouseId { get; set; }
+
+    /// <summary>按启用状态过滤。</summary>
+    public bool? IsActive { get; set; }
+}

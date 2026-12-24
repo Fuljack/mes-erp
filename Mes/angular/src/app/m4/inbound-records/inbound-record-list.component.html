@@ -1,0 +1,126 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+      <h5 class="mb-0">入库记录</h5>
+      <small class="text-muted">GET /api/app/inbound-records · 来源类型：生产入库 / 盘盈 / 期初 / 调整</small>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="load()" [disabled]="loading">刷新</button>
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (error) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start" role="alert">
+        <span>加载失败：{{ errorLabel(error) }}</span>
+        <button type="button" class="btn-close" aria-label="关闭" (click)="error = null"></button>
+      </div>
+    }
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-3">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="物料编码 / 名称"
+          [ngModel]="filterText"
+          (ngModelChange)="onFilterInput($event)"
+        />
+      </div>
+      <div class="col-6 col-md-2">
+        <select class="form-select" [ngModel]="sourceTypeFilter" (ngModelChange)="onSourceTypeChange($event)">
+          <option value="">全部来源</option>
+          @for (option of sourceTypeOptions; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <select class="form-select" [ngModel]="warehouseFilter" (ngModelChange)="onWarehouseChange($event)">
+          <option value="">全部仓库</option>
+          @for (warehouse of warehouseOptions; track warehouse.id) {
+            <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="来源单号"
+          [ngModel]="sourceDocNo"
+          (ngModelChange)="onSourceDocNoChange($event)"
+        />
+      </div>
+      <div class="col-12 col-md-2">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="批次号"
+          [ngModel]="batchNo"
+          (ngModelChange)="onBatchNoChange($event)"
+        />
+      </div>
+    </div>
+
+    @if (loading) {
+      <div class="text-muted">加载中…</div>
+    } @else if (!items.length) {
+      <div class="text-muted">暂无入库记录。</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+          <thead>
+            <tr>
+              <th role="button" (click)="toggleSort('creationTime')">入库时间 {{ sortIndicator('creationTime') }}</th>
+              <th>来源类型</th>
+              <th role="button" (click)="toggleSort('sourceDocNo')">来源单号 {{ sortIndicator('sourceDocNo') }}</th>
+              <th role="button" (click)="toggleSort('materialCode')">物料 {{ sortIndicator('materialCode') }}</th>
+              <th>仓库</th>
+              <th class="text-end" role="button" (click)="toggleSort('qty')">数量 {{ sortIndicator('qty') }}</th>
+              <th>批次号</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items; track item.id) {
+              <tr>
+                <td>{{ item.creationTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <td>{{ sourceTypeText(item.sourceType) }}</td>
+                <td>{{ item.sourceDocNo || '—' }}</td>
+                <td>{{ materialLabel(item) }}</td>
+                <td>{{ warehouseLabel(item) }}</td>
+                <td class="text-end text-success">{{ formatQty(item.qty) }} {{ item.materialUnit || '' }}</td>
+                <td>{{ item.batchNo || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3">
+        <div class="small text-muted">
+          共 {{ totalCount }} 条，当前 {{ rangeStart }}–{{ rangeEnd }} 条 · 第 {{ page }} / {{ totalPages }} 页
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <select class="form-select form-select-sm" style="width: 6rem" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+            @for (size of pageSizeOptions; track size) {
+              <option [value]="size">{{ size }} 条</option>
+            }
+          </select>
+          <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="page <= 1" (click)="goToPage(page - 1)">
+            上一页
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            [disabled]="page >= totalPages"
+            (click)="goToPage(page + 1)"
+          >
+            下一页
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+</div>

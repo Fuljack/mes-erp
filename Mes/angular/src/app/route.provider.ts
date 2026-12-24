@@ -85,6 +85,48 @@ function configureRoutes(routesService: RoutesService) {
         order: 1,
         layout: eLayoutType.application,
       },
+      {
+        path: '/m4',
+        name: 'M4 库存管理',
+        iconClass: 'fas fa-boxes-stacked',
+        order: 5,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m4/inventories',
+        name: '库存台账',
+        parentName: 'M4 库存管理',
+        order: 1,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m4/stock-transactions',
+        name: '库存流水',
+        parentName: 'M4 库存管理',
+        order: 2,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m4/inbound-records',
+        name: '入库记录',
+        parentName: 'M4 库存管理',
+        order: 3,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m4/outbound-records',
+        name: '出库记录',
+        parentName: 'M4 库存管理',
+        order: 4,
+        layout: eLayoutType.application,
+      },
+      {
+        path: '/m4/warehouse-locations',
+        name: '仓库库位',
+        parentName: 'M4 库存管理',
+        order: 5,
+        layout: eLayoutType.application,
+      },
     ]);
   };
 }

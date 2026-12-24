@@ -92,6 +92,30 @@ public class M4HttpApiContractTests
         }
     }
 
+    [Fact]
+    public void WarehouseLocation_Service_Should_Expose_Read_Only_Conventional_Api()
+    {
+        // D-M4-20：库位端点随 M4-S5 落地，由自动 API 暴露为 GET /api/app/warehouse-locations
+        MesUrlControllerNameNormalizer.ToPluralKebabCase("WarehouseLocation").ShouldBe("warehouse-locations");
+
+        var serviceType = typeof(WarehouseLocationAppService);
+        IsConventionalApiDisabled(serviceType).ShouldBeFalse();
+
+        // 权限复用 M1 仓库查询权限点（D-M4-10），不新增权限点
+        serviceType.GetCustomAttribute<AuthorizeAttribute>()!.Policy
+            .ShouldBe(MesPermissions.Warehouses.Default);
+
+        // 只读：对外仅一个列表方法，不提供写端点
+        var publicMethods = serviceType
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName)
+            .ToList();
+        publicMethods.Count.ShouldBe(1);
+        publicMethods[0].Name.ShouldBe("GetListAsync");
+        publicMethods[0].GetParameters().Single().ParameterType
+            .ShouldBe(typeof(GetWarehouseLocationsInput));
+    }
+
     private static bool IsConventionalApiDisabled(Type applicationServiceType)
     {
         var attribute = applicationServiceType.GetCustomAttribute<RemoteServiceAttribute>();

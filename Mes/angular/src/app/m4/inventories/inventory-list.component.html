@@ -1,0 +1,222 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+      <h5 class="mb-0">库存台账</h5>
+      <small class="text-muted">GET /api/app/inventories · 数量由领料、完工入库与盘点调整驱动</small>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="load()" [disabled]="loading">刷新</button>
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (notice) {
+      <div class="alert alert-success d-flex justify-content-between align-items-start" role="alert">
+        <span>{{ notice }}</span>
+        <button type="button" class="btn-close" aria-label="关闭" (click)="notice = null"></button>
+      </div>
+    }
+
+    @if (error) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start" role="alert">
+        <span>加载失败：{{ errorLabel(error) }}</span>
+        <button type="button" class="btn-close" aria-label="关闭" (click)="error = null"></button>
+      </div>
+    }
+
+    @if (actionError) {
+      <div class="alert alert-danger d-flex justify-content-between align-items-start" role="alert">
+        <span>盘点调整失败：{{ errorLabel(actionError) }}</span>
+        <button type="button" class="btn-close" aria-label="关闭" (click)="actionError = null"></button>
+      </div>
+    }
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-4">
+        <input
+          type="text"
+          class="form-control"
+          placeholder="物料编码 / 名称"
+          [ngModel]="filterText"
+          (ngModelChange)="onFilterInput($event)"
+        />
+      </div>
+      <div class="col-12 col-md-3">
+        <select class="form-select" [ngModel]="materialFilter" (ngModelChange)="onMaterialChange($event)">
+          <option value="">全部物料</option>
+          @for (material of materialOptions; track material.id) {
+            <option [value]="material.id">{{ material.code }} · {{ material.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-12 col-md-3">
+        <select class="form-select" [ngModel]="warehouseFilter" (ngModelChange)="onWarehouseChange($event)">
+          <option value="">全部仓库</option>
+          @for (warehouse of warehouseOptions; track warehouse.id) {
+            <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex align-items-center">
+        <div class="form-check">
+          <input
+            class="form-check-input"
+            type="checkbox"
+            id="belowSafetyStock"
+            [ngModel]="belowSafetyStockOnly"
+            (ngModelChange)="onBelowSafetyStockChange($event)"
+          />
+          <label class="form-check-label" for="belowSafetyStock">仅低于安全库存</label>
+        </div>
+      </div>
+    </div>
+
+    @if (adjustOpen) {
+      <div class="card mb-3 border-primary">
+        <div class="card-body">
+          <h6 class="card-title">盘点调整</h6>
+          <p class="small text-muted mb-2">
+            POST /api/app/stock-transactions/adjust · 差额 = 实盘 − 在库，差额为 0 时不生成流水
+          </p>
+
+          @if (adjustError) {
+            <div class="alert alert-danger d-flex justify-content-between align-items-start" role="alert">
+              <span>{{ errorLabel(adjustError) }}</span>
+              <button type="button" class="btn-close" aria-label="关闭" (click)="adjustError = null"></button>
+            </div>
+          }
+
+          <div class="row g-2">
+            <div class="col-12 col-md-4">
+              <label class="form-label">物料</label>
+              <input type="text" class="form-control" [value]="adjustTarget ? materialLabel(adjustTarget) : ''" disabled />
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label">仓库</label>
+              <input type="text" class="form-control" [value]="adjustTarget ? warehouseLabel(adjustTarget) : ''" disabled />
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label">当前在库</label>
+              <input type="text" class="form-control" [value]="adjustTarget ? formatQty(adjustTarget.onHandQty) : ''" disabled />
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label">实盘数量</label>
+              <input
+                type="number"
+                class="form-control"
+                min="0"
+                step="0.0001"
+                [ngModel]="adjustForm.countedQty"
+                (ngModelChange)="onCountedQtyChange($event)"
+              />
+              @if (adjustFieldError) {
+                <div class="text-danger small">{{ adjustFieldError }}</div>
+              }
+            </div>
+            <div class="col-12 col-md-9">
+              <label class="form-label">调整原因（可选）</label>
+              <input
+                type="text"
+                class="form-control"
+                maxlength="256"
+                [(ngModel)]="adjustForm.reason"
+                placeholder="如：月度盘点盘亏"
+              />
+            </div>
+            <div class="col-12 col-md-3 d-flex align-items-end">
+              <div class="w-100">
+                <div class="small text-muted mb-1">预计差额</div>
+                <div class="fw-bold">{{ formatSignedQty(adjustDelta) }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-3">
+            <button type="button" class="btn btn-primary btn-sm" (click)="submitAdjust()" [disabled]="adjusting">
+              {{ adjusting ? '提交中…' : '提交盘点' }}
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="closeAdjust()" [disabled]="adjusting">
+              取消
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (loading) {
+      <div class="text-muted">加载中…</div>
+    } @else if (!items.length) {
+      <div class="text-muted">暂无库存台账。台账在首次入库（领料核销、完工入库或盘点调整）时自动建账。</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+          <thead>
+            <tr>
+              <th role="button" (click)="toggleSort('materialCode')">物料编码 {{ sortIndicator('materialCode') }}</th>
+              <th role="button" (click)="toggleSort('materialName')">物料名称 {{ sortIndicator('materialName') }}</th>
+              <th>仓库</th>
+              <th class="text-end" role="button" (click)="toggleSort('onHandQty')">在库 {{ sortIndicator('onHandQty') }}</th>
+              <th class="text-end" role="button" (click)="toggleSort('reservedQty')">预留 {{ sortIndicator('reservedQty') }}</th>
+              <th class="text-end" role="button" (click)="toggleSort('availableQty')">可用 {{ sortIndicator('availableQty') }}</th>
+              <th class="text-end" role="button" (click)="toggleSort('safetyStockQty')">安全库存 {{ sortIndicator('safetyStockQty') }}</th>
+              <th>状态</th>
+              <th role="button" (click)="toggleSort('lastUpdatedTime')">最后更新 {{ sortIndicator('lastUpdatedTime') }}</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items; track item.id) {
+              <tr [class.table-warning]="item.isBelowSafetyStock">
+                <td>{{ item.materialCode || '—' }}</td>
+                <td>{{ item.materialName || '—' }}</td>
+                <td>{{ warehouseLabel(item) }}</td>
+                <td class="text-end">{{ formatQty(item.onHandQty) }} {{ item.materialUnit || '' }}</td>
+                <td class="text-end">{{ formatQty(item.reservedQty) }}</td>
+                <td class="text-end">{{ formatQty(item.availableQty) }}</td>
+                <td class="text-end">{{ formatQty(item.safetyStockQty) }}</td>
+                <td>
+                  @if (item.isBelowSafetyStock) {
+                    <span class="badge bg-danger">低于安全库存</span>
+                  } @else {
+                    <span class="badge bg-success">正常</span>
+                  }
+                </td>
+                <td>{{ item.lastUpdatedTime | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <td class="text-end">
+                  <div class="d-flex flex-wrap gap-1 justify-content-end">
+                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="openAdjust(item)">盘点</button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3">
+        <div class="small text-muted">
+          共 {{ totalCount }} 条，当前 {{ rangeStart }}–{{ rangeEnd }} 条 · 第 {{ page }} / {{ totalPages }} 页
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <select class="form-select form-select-sm" style="width: 6rem" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+            @for (size of pageSizeOptions; track size) {
+              <option [value]="size">{{ size }} 条</option>
+            }
+          </select>
+          <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="page <= 1" (click)="goToPage(page - 1)">
+            上一页
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            [disabled]="page >= totalPages"
+            (click)="goToPage(page + 1)"
+          >
+            下一页
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+</div>
