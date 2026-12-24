@@ -8,6 +8,7 @@ using Mes.Materials;
 using Mes.Permissions;
 using Mes.Warehouses;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -17,7 +18,10 @@ namespace Mes.Inventories;
 /// 库存流水应用服务（M4-S3）。
 /// 流水不可改不可删：差错以红冲新流水表达；盘点调整是唯一的写入口，
 /// 由领域层 <see cref="InventoryManager.AdjustAsync"/> 承接差额计算与凭证生成。
+/// M4-S4：关闭 ABP 自动 API，端点由 <c>StockTransactionsController</c> 显式承载，
+/// 避免 <c>/api/app/stock-transactions</c> 与 <c>/adjust</c> 出现重复路由。
 /// </summary>
+[RemoteService(IsEnabled = false)]
 [Authorize(MesPermissions.Inventories.Default)]
 public class StockTransactionAppService : MesAppService, IStockTransactionAppService
 {

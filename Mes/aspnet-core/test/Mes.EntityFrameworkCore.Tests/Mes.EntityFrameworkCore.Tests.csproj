@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mes.EntityFrameworkCore\Mes.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Mes.HttpApi\Mes.HttpApi.csproj" />
     <ProjectReference Include="..\Mes.Application.Tests\Mes.Application.Tests.csproj" />
     <PackageReference Include="Volo.Abp.EntityFrameworkCore.Sqlite" Version="10.7.1" />
   </ItemGroup>

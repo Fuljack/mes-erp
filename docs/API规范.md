@@ -210,7 +210,7 @@ GET /api/app/materials?Filter=铝&Sorting=code%20asc&SkipCount=0&MaxResultCount=
 | `Mes:Inventory:NegativeOnHand` | 409 | 台账扣减后为负（领域不变量兜底，应用层应已被 `InsufficientStock` 拦截） |
 | `Mes:Inventory:InvalidQty` | 400 | 数量非法：非正数或小数位超过 4 位 |
 | `Mes:Inventory:InvalidAdjustQty` | 400 | 盘点实盘数量非法（负数） |
-| `Mes:Inventory:AdjustNoDifference` | 409 | 盘点差额为 0，无需调整 |
+| `Mes:Inventory:AdjustNoDifference` | 200（不抛异常） | 盘点差额为 0，无流水生成；仅作提示 Key，随 `data.message` 返回，不映射错误状态码（D-M4-18） |
 | `Mes:Inventory:ReversalNotAllowed` | 409 | 红冲被拒：来源单据未 `Completed` 或该流水已红冲 |
 | `Mes:Inventory:OriginalTransactionMissing` | 404 | 红冲引用的原流水不存在 |
 | `Mes:Inventory:LedgerNotFound` | 404 | 物料在目标仓库无台账，无法出库/调整 |
@@ -717,7 +717,7 @@ POST /api/app/work-orders/{id}/report
 
 覆盖表：`app_inventory_ledgers`、`app_stock_transactions`、`app_inbound_records`、`app_outbound_records`、`app_warehouse_locations`。
 
-> 实现状态（2026-12-23）：M4-S1 数据层、S2 领域层（`InventoryManager` 四方法、台账行锁、红冲）、S3 应用层（`InventoryAppService` / `StockTransactionAppService` / `InboundRecordAppService` / `OutboundRecordAppService` 四个应用服务、`InventoryMappingHelper` 冗余字段批量补齐、权限点 `Mes.Inventories` 与 `Mes.Inventories.Adjust` 注册，总数 21）已完成；`IssueAsync` / `CompleteAsync` 已按 D-M4-16 / D-M4-17 在同一 UoW 内接入 `DeductAsync` / `ReceiveAsync`。HTTP 控制器、路由与响应包装待 S4 实现，契约以本节为冻结口径（`CompleteWorkOrderDto` 新增必填 `warehouseId`、可选 `batchNo` / `unitCost`，`IssueWorkOrderItemDto` 新增可选 `warehouseId`）。
+> 实现状态（2026-12-25）：M4-S1 数据层、S2 领域层（`InventoryManager` 四方法、台账行锁、红冲）、S3 应用层（`InventoryAppService` / `StockTransactionAppService` / `InboundRecordAppService` / `OutboundRecordAppService` 四个应用服务、`InventoryMappingHelper` 冗余字段批量补齐、权限点 `Mes.Inventories` 与 `Mes.Inventories.Adjust` 注册，总数 21）、S4 接口层（`StockTransactionsController` 承载流水查询与盘点调整，其余端点走 ABP 自动 API；`Mes:Inventory:*` 九个错误码中八个在 `MesHttpApiHostModule.ConfigureExceptionStatusCodeMapping` 完成状态码映射，`AdjustNoDifference` 按 D-M4-18 不映射）已完成；`IssueAsync` / `CompleteAsync` 已按 D-M4-16 / D-M4-17 在同一 UoW 内接入 `DeductAsync` / `ReceiveAsync`。`/api/app/warehouse-locations` 尚未实现（无对应应用服务），随 M4-S5 库位页补齐（D-M4-20）。契约以本节与 §8.4.1 为冻结口径（`CompleteWorkOrderDto` 新增必填 `warehouseId`、可选 `batchNo` / `unitCost`，`IssueWorkOrderItemDto` 新增可选 `warehouseId`）。
 
 | 方法 | 路径 | 权限点 | 说明 |
 |---|---|---|---|
@@ -776,7 +776,37 @@ POST /api/app/stock-transactions/adjust
 
 D-M4-8 口径：本期不建独立调整单表，「调整单」由该 `Adjustment` 流水凭证承载，`referenceDocNo` 填 `SA + yyyyMMdd + 5 位流水`（复用 `DocumentNumberGenerator`，`docType=StockAdjust`），`reason` 承载调整原因。
 
-状态码归属：`InsufficientStock`、`ConcurrencyConflict`、`NegativeOnHand`、`ReversalNotAllowed` → 409；`InvalidAdjustQty`、`OriginalTransactionMissing` → 400；`LedgerNotFound` → 404。并发失败笔的判定口径见《测试策略.md》T-INV-03（D-M4-3：断言 409 且 `message` 含「刷新后重试」，不锁定单一错误码）。
+状态码归属：`InsufficientStock`、`ConcurrencyConflict`、`NegativeOnHand`、`ReversalNotAllowed` → 409；`InvalidQty`、`InvalidAdjustQty` → 400；`LedgerNotFound`、`OriginalTransactionMissing` → 404（与 §5.3 对齐，见 D-M4-19）。盘点无差异不抛异常，返回 200 + `data.message`（D-M4-18）。并发失败笔的判定口径见《测试策略.md》T-INV-03（D-M4-3：断言 409 且 `message` 含「刷新后重试」，不锁定单一错误码）。
+
+#### 8.4.1 契约冻结确认（D-M4-18 ~ D-M4-20，2026-12-25）
+
+| 编号 | 裁定内容 | 依据与影响 |
+|---|---|---|
+| D-M4-18 | 盘点无差异不视为错误：`AdjustAsync` 差额为 0 时不写流水、不取盘点单号，返回当前台账快照（`isChanged=false`、`documentNo=null`）并在 `message` 中带本地化文案 `Mes:Inventory:AdjustNoDifference`，HTTP 仍为 200；该 Key 从错误码状态码映射表移出，不进入 `AbpExceptionHttpStatusCodeOptions` | 需求 §4.17 只要求「同步台账」，无「无差异即报错」要求；前端按 200 + `isChanged` 分支提示，避免把正常业务分支当异常弹错 |
+| D-M4-19 | `Mes:Inventory:OriginalTransactionMissing` 统一为 404（原 §8.4 文字写 400、§5.3 表格写 404，两处冲突，以 §5.3 为准）。本期红冲（`ReverseAsync`）未暴露 HTTP 端点，该错误码仅在领域内部使用，映射先登记、待红冲接口开放后生效 | 语义上属「引用的资源不存在」，404 与 `LedgerNotFound` 一致；避免同一资源不存在类错误在 M4 内出现两种状态码 |
+| D-M4-20 | `/api/app/warehouse-locations`（库位只读）本轮不交付：`Mes.Application.Contracts/Inventory` 下尚无库位应用服务与 DTO。该端点列为 M4-S5 前置项，与库位管理页一并落地，权限沿用 `Mes.Warehouses`（D-M4-10） | S0 拆解的 S4 交付物只含「出入库接口 + 调整接口 + 台账查询」，不扩范围；缺口显式登记，避免前端开工时才发现端点缺失 |
+
+接口层落地形态：
+
+| 端点 | 承载方式 | 权限点 | 备注 |
+|---|---|---|---|
+| GET `/api/app/inventories` | ABP 自动 API（`InventoryAppService`） | `Mes.Inventories` | 未禁用自动 API，控制器名 `Inventory` 经 `MesUrlControllerNameNormalizer` 转 `inventories` |
+| GET `/api/app/inbound-records` | ABP 自动 API（`InboundRecordAppService`） | `Mes.Inventories` | 同上，转 `inbound-records` |
+| GET `/api/app/outbound-records` | ABP 自动 API（`OutboundRecordAppService`） | `Mes.Inventories` | 同上，转 `outbound-records` |
+| GET `/api/app/stock-transactions` | 显式控制器 `StockTransactionsController` | `Mes.Inventories` | `StockTransactionAppService` 标 `[RemoteService(IsEnabled = false)]`，避免与显式控制器重复注册同一模板 |
+| POST `/api/app/stock-transactions/adjust` | 显式控制器 `StockTransactionsController` | `Mes.Inventories.Adjust` | 方法级 `[Authorize]` 覆盖类级，越权返回 403 + 统一包装 |
+
+响应包装由 `MesResponseWrapperFilter` 统一处理，`RemoteServiceErrorResponse` 落为 `success=false` / `data=null` / `errors[]`；控制器 `[ApiExplorerSettings(GroupName = "m4-inventory")]` 与既有 M1–M3 一致声明，Swagger 文档分组仍沿用 M1 的 `api/app` 前缀归集（与 M2/M3 现状相同，分组独立化留待路由前缀整体重构）。
+
+接口层验证（本轮实测，`Mes.EntityFrameworkCore.Tests`）：
+
+| 用例 | 断言内容 |
+|---|---|
+| `Controller_Name_Should_Map_To_Plural_Kebab_Case`（4 组） | `Inventory` → `inventories`、`InboundRecord` → `inbound-records`、`OutboundRecord` → `outbound-records`、`StockTransaction` → `stock-transactions` |
+| `Query_Services_Should_Keep_Conventional_Api_Enabled` | 台账/出入库三个应用服务自动 API 保持开启；流水服务自动 API 已关闭 |
+| `StockTransactionsController_Should_Declare_App_Area_Route_And_Swagger_Group` | `[Area("app")]` + `[Route("api/app/stock-transactions")]` + 分组 `m4-inventory` |
+| `StockTransactionsController_Endpoints_Should_Match_Frozen_Contract` | GET 无模板附加、POST 模板 `adjust`；读端点 `Mes.Inventories`、写端点 `Mes.Inventories.Adjust` 且两者不同 |
+| `All_Controller_Endpoints_Should_Be_Authorized` | 控制器仅 2 个端点，均声明 `Mes.Inventories` 前缀权限点 |
 
 
 ## 9. 接口设计自检清单

@@ -336,6 +336,20 @@ public class MesHttpApiHostModule : AbpModule
             [MesDomainErrorCodes.WorkOrder.StepNotReported] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.WorkOrder.OutputBelowThreshold] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.WorkOrder.MaterialNotIssued] = HttpStatusCode.BadRequest,
+
+            // M4 库存（API规范.md §5.3 / §8.4，M4-S4 补录）
+            // 404 资源不存在
+            [MesDomainErrorCodes.Inventory.LedgerNotFound] = HttpStatusCode.NotFound,
+            [MesDomainErrorCodes.Inventory.OriginalTransactionMissing] = HttpStatusCode.NotFound,
+            // 409 库存不足 / 并发冲突 / 台账为负 / 红冲被拒
+            [MesDomainErrorCodes.Inventory.InsufficientStock] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.Inventory.ConcurrencyConflict] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.Inventory.NegativeOnHand] = HttpStatusCode.Conflict,
+            [MesDomainErrorCodes.Inventory.ReversalNotAllowed] = HttpStatusCode.Conflict,
+            // 400 数量非法（盘点无差额不抛异常，不进本表：返回 200 + message 提示）
+            [MesDomainErrorCodes.Inventory.InvalidQty] = HttpStatusCode.BadRequest,
+            [MesDomainErrorCodes.Inventory.InvalidAdjustQty] = HttpStatusCode.BadRequest,
+
             [MesDomainErrorCodes.Querying.InvalidSorting] = HttpStatusCode.BadRequest
         };
 
