@@ -662,6 +662,11 @@ namespace Mes.Migrations
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("qty");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("reason");
+
                     b.Property<string>("ReferenceDocNo")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")

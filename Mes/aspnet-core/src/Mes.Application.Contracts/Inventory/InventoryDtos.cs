@@ -93,6 +93,9 @@ public class StockTransactionDto
     /// <summary>被红冲的原流水 ID，非红冲流水为 null。</summary>
     public Guid? OriginalTransactionId { get; set; }
 
+    /// <summary>调整原因 / 红冲原因（回归 4.9：原因在流水中可查看）。</summary>
+    public string? Reason { get; set; }
+
     /// <summary>流水发生时间。</summary>
     public DateTime CreateTime { get; set; }
 }
@@ -301,6 +304,49 @@ public class StockAdjustResultDto
 
     /// <summary>提示文案：无差额时返回本地化的「无差异」提示，否则为 null。</summary>
     public string? Message { get; set; }
+}
+
+/// <summary>红冲入参（M4-S6 补齐：<c>POST /api/app/stock-transactions/reversal</c>，回归 3.4.11）。</summary>
+public class StockReverseInput
+{
+    /// <summary>被冲销的原流水 ID；同一流水只允许红冲一次。</summary>
+    [Required]
+    public Guid OriginalTransactionId { get; set; }
+
+    /// <summary>红冲原因，可空。</summary>
+    [StringLength(256)]
+    public string? Reason { get; set; }
+}
+
+/// <summary>红冲结果：红冲后的台账快照 + 新生成的 Reversal 流水。</summary>
+public class StockReverseResultDto
+{
+    /// <summary>台账行 ID。</summary>
+    public Guid LedgerId { get; set; }
+
+    /// <summary>物料 ID。</summary>
+    public Guid MaterialId { get; set; }
+
+    /// <summary>仓库 ID。</summary>
+    public Guid WarehouseId { get; set; }
+
+    /// <summary>红冲后在库数量（即回到原流水发生前的数值）。</summary>
+    public decimal OnHandQty { get; set; }
+
+    /// <summary>已占用数量（本期恒 0）。</summary>
+    public decimal ReservedQty { get; set; }
+
+    /// <summary>红冲后可用数量。</summary>
+    public decimal AvailableQty { get; set; }
+
+    /// <summary>红冲带符号变动量，与原流水反向。</summary>
+    public decimal Delta { get; set; }
+
+    /// <summary>红冲生成的单号。</summary>
+    public string? DocumentNo { get; set; }
+
+    /// <summary>本次写入的 Reversal 流水 ID。</summary>
+    public Guid? TransactionId { get; set; }
 }
 
 /// <summary>

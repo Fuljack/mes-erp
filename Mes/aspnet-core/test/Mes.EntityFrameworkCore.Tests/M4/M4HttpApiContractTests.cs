@@ -82,7 +82,7 @@ public class M4HttpApiContractTests
                         || m.GetCustomAttribute<HttpPostAttribute>() != null)
             .ToList();
 
-        endpoints.Count.ShouldBe(2);
+        endpoints.Count.ShouldBe(3);
 
         foreach (var endpoint in endpoints)
         {
@@ -90,6 +90,30 @@ public class M4HttpApiContractTests
             policy.ShouldNotBeNullOrEmpty($"端点 {endpoint.Name} 缺少权限点声明");
             policy!.ShouldStartWith("Mes.Inventories");
         }
+    }
+
+    [Fact]
+    public void Reversal_Endpoint_Should_Be_Post_Reversal_With_Adjust_Policy()
+    {
+        // M4-S6 补齐（回归 3.4.11）：差错以红冲新流水表达，端点 POST /api/app/stock-transactions/reversal
+        var controller = typeof(StockTransactionsController);
+        controller.GetCustomAttribute<RouteAttribute>()!.Template.ShouldBe("api/app/stock-transactions");
+
+        var reverseMethod = controller.GetMethod(nameof(StockTransactionsController.ReverseAsync));
+        reverseMethod.ShouldNotBeNull();
+
+        var postAttribute = reverseMethod!.GetCustomAttribute<HttpPostAttribute>();
+        postAttribute.ShouldNotBeNull();
+        postAttribute!.Template.ShouldBe("reversal");
+
+        // 红冲与盘点调整同属库存更正写操作，复用同一权限点，权限总数保持 21（D-M4-20）
+        reverseMethod.GetCustomAttribute<AuthorizeAttribute>()!.Policy
+            .ShouldBe(MesPermissions.Inventories.Adjust);
+
+        // 入参只承载原流水 ID 与原因，「单据是否 Completed」由服务端判定，不接受前端传入
+        var inputType = reverseMethod.GetParameters().Single().ParameterType;
+        inputType.ShouldBe(typeof(StockReverseInput));
+        inputType.GetProperty("SourceDocumentCompleted").ShouldBeNull();
     }
 
     [Fact]

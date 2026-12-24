@@ -63,6 +63,15 @@ export class StockTransactionListComponent implements OnInit {
   error: MesApiError | null = null;
   warehouseOptions: WarehouseDto[] = [];
 
+  /** 红冲弹窗状态（D-M4-4：红冲追加反向流水，不修改原流水） */
+  reverseOpen = false;
+  reverseTarget: StockTransactionDto | null = null;
+  reverseReason = '';
+  reversing = false;
+  reverseError: MesApiError | null = null;
+  /** 红冲成功后的提示语，含新生成的流水单号 */
+  notice: string | null = null;
+
   ngOnInit(): void {
     this.filterInput$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
@@ -232,6 +241,66 @@ export class StockTransactionListComponent implements OnInit {
 
   errorLabel(err: MesApiError): string {
     return err.message || err.code || `HTTP ${err.status}`;
+  }
+
+  /** 红冲流水自身不可再红冲；已被红冲过的原流水亦不可重复红冲 */
+  canReverse(item: StockTransactionDto): boolean {
+    if (item.transactionType === 'Reversal') {
+      return false;
+    }
+    return !this.items.some(
+      other => other.transactionType === 'Reversal' && other.originalTransactionId === item.id,
+    );
+  }
+
+  openReverse(item: StockTransactionDto): void {
+    this.reverseTarget = item;
+    this.reverseReason = '';
+    this.reverseError = null;
+    this.reverseOpen = true;
+  }
+
+  closeReverse(): void {
+    if (this.reversing) {
+      return;
+    }
+    this.reverseOpen = false;
+    this.reverseTarget = null;
+    this.reverseReason = '';
+    this.reverseError = null;
+  }
+
+  submitReverse(): void {
+    if (this.reversing || !this.reverseTarget) {
+      return;
+    }
+    const target = this.reverseTarget;
+    this.reversing = true;
+    this.reverseError = null;
+    this.inventoryService
+      .reverse({
+        originalTransactionId: target.id,
+        reason: this.reverseReason.trim() || null,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.reversing = false;
+          this.refresh();
+        }),
+      )
+      .subscribe({
+        next: result => {
+          this.reverseOpen = false;
+          this.reverseTarget = null;
+          this.reverseReason = '';
+          this.notice = `红冲成功：已生成红冲流水 ${result.documentNo ?? '—'}，当前在库 ${formatQty(result.onHandQty)}`;
+          this.load();
+        },
+        error: (err: MesApiError) => {
+          this.reverseError = err;
+        },
+      });
   }
 
   /** 兜底刷新视图：兼容无 Zone 的变更检测调度 */

@@ -46,7 +46,7 @@ public sealed record ReceiveInventoryInput(
 /// <param name="MaterialId">盘点物料。</param>
 /// <param name="WarehouseId">盘点仓库。</param>
 /// <param name="CountedQty">实盘数量，不得为负；差额 = 实盘 − 在库。</param>
-/// <param name="Reason">调整原因，写入流水备注语义（本期落 reference_doc_no 之外的业务说明不落库，仅随结果返回）。</param>
+/// <param name="Reason">调整原因，随流水写入 app_stock_transactions.reason（回归 4.9：原因可在流水中查看）。</param>
 public sealed record AdjustInventoryInput(
     Guid MaterialId,
     Guid WarehouseId,

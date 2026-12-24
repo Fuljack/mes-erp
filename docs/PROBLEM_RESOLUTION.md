@@ -737,3 +737,161 @@ D-M3-7 为实现单语句原子自增，取号 SQL 直接使用 PostgreSQL 语�
 - 断言业务异常时，「错误码」才是稳定契约，HTTP 状态码在不同过滤器/框架版本下会变；写法固定为「状态码宽松 + 错误码精确」。
 - 响应体取值函数要对 JSON 结构变化免疫（递归找 `code`），比硬编码路径更省返工。
 - 出现「预期错误码 vs 实际 code=None」时，先打印完整响应体，再判断是产品缺陷还是断言口径问题；本次属于后者，避免了一次无效改代码。
+
+## 库存流水缺少原因字段导致盘点/红冲原因无法回显
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S6（回归清单 4.9，红冲 3.4.11）
+
+### 问题描述
+
+盘点调整与红字反向都要求填写原因，前端也提供了输入框，但流水查询接口返回的 `StockTransactionDto` 没有原因字段，页面「流水原因」列恒为空，回归 4.9 无法通过。
+
+### 错误表现
+
+- `GET /api/app/stock-transactions` 返回项只有 `id` / `transactionType` / `materialId` / `qty` / `referenceDocNo` / `createTime` 等，无 `reason`
+- 数据库 `app_stock_transactions` 表无 `reason` 列，调整与红冲写入时原因直接丢弃
+
+### 问题原因
+
+1. M4-S1 建表时把 `reason` 当作「页面输入项」而非「凭证要素」，未建列；调整与红冲服务虽接收 `Reason` 入参，但因无列可存，仅用于日志文案。
+2. DTO 按实体映射，实体无该属性，链路自然断在数据库层。
+
+### 解决方案
+
+- 新增迁移 `20261224204453_AddStockTransactionReason`：`app_stock_transactions` 增加 `reason` 列 `varchar(256)` 可空（历史流水无原因，必须可空，避免迁移回填）
+- `StockTransaction` 实体新增 `Reason` 属性，`AdjustAsync` 与 `ReverseAsync` 写入时落库
+- `StockTransactionDto` 增加 `Reason` 并透传，流水接口实测可回显
+- 复测：盘点调整填「月度盘点差异」、红冲填「S6 完工入库红冲」后，流水接口均返回对应原因，回归 4.9 通过
+
+### 涉及模块
+
+- `src/Mes.Domain/Inventory/StockTransaction.cs`
+- `src/Mes.Application.Contracts/Inventory/InventoryDtos.cs`
+- `src/Mes.Application/Inventory/StockTransactionAppService.cs`
+- `src/Mes.EntityFrameworkCore/Migrations/20261224204453_AddStockTransactionReason.cs`
+
+### 最终结果
+
+已解决。原因字段从录入到回显全链路打通，回归 4.9 由 FAIL 转 PASS。
+
+### 经验总结
+
+- 「用户要填的字段」必须落到凭证实体上，不能只停留在 DTO 入参；凡是页面可见的输入项，建表阶段就要问一句「它存在哪」。
+- 追溯类字段（原因、备注、操作人）一律设计为可空并给足长度，否则后续补迁移要处理历史数据回填。
+
+## 完工入库量按 ActualOutput 累加导致多工序工单入库量虚高
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S6（回归清单 3.4.6、3.4.8）
+
+### 问题描述
+
+多工序工单完工时，入库记录的数量取 `actualOutput` 汇总值，导致入库量按工序道数成倍放大：该工单 `actualOutput` 为多工序合格数累加（40），入库记录 `qty` 也应等于成品实际数量 10，实际却写成 40。
+
+### 错误表现
+
+- 单工序工单入库量正确；多工序（4 道）工单入库量为成品数的 4 倍
+- 台账增量与入库记录同错，对账仍「自洽」，掩盖了逻辑错误
+
+### 问题原因
+
+1. `actualOutput` 的语义是「各工序合格数的累加」，用于计算工序进度与超产率；把它当成「成品数量」属于语义混用。
+2. `CompleteAsync` 直接取工单头 `ActualOutput` 作为入库量，未区分「末道工序合格数」与「全工序累加」。
+
+### 解决方案
+
+- 新增 `ResolveCompletedQtyAsync`：按工序顺序取**末道工序**的合格数作为完工入库量，无报工记录时回退为 0 并给出业务异常
+- `CompleteAsync` 与入库记录生成统一走该方法，工单头 `actualOutput` 保留原语义只用于进度展示
+- 复测：`batchNo=S6-R4` 工单完工后入库记录 1 条、`qty=10`（末道工序合格数），`actualOutput=40` 不再入账，成品台账 10→20，回归 3.4.6 / 3.4.8 通过
+
+### 涉及模块
+
+- `src/Mes.Application/WorkOrders/WorkOrderAppService.cs`（`ResolveCompletedQtyAsync`、`CompleteAsync`）
+- `test/Mes.EntityFrameworkCore.Tests/M4/M4InventoryAppServiceTests.cs`
+
+### 最终结果
+
+已解决。单工序与多工序工单的入库量口径统一，回归 3.4.6 / 3.4.8 由 FAIL 转 PASS。
+
+### 经验总结
+
+- 聚合字段（累加值）与业务量（成品数）必须分名分列，代码里凡出现 `ActualOutput` 直接当库存量用的地方，都应视为语义风险点。
+- 「对账自洽」不能证明逻辑正确——错误同时写进台账和流水时两边依然相等，必须有用例锁定绝对数量（本例锁定 `qty=10` 而非仅看等式）。
+
+## -warnaserror 门禁下 InventoryLedgerLockRepository 触发 CS8600
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S6（门禁 `dotnet build Mes.slnx -warnaserror`）
+
+### 问题描述
+
+开门禁 `-warnaserror` 后编译失败，`InventoryLedgerLockRepository` 报 CS8600「将 null 字面量或可能的 null 值转换为不可为 null 的类型」，阻塞 S6 收口。
+
+### 错误表现
+
+- `dotnet build Mes.slnx -warnaserror` 报 CS8600，0 错误要求不满足
+- 关闭 `-warnaserror` 时只是警告，日常开发不易发现
+
+### 问题原因
+
+行锁查询用 `FirstOrDefaultAsync` 后直接解引用（`.Id`、`OnHandQty` 等），可空性未处理；编译器在开启可空引用类型分析后判定存在 null 解引用风险。
+
+### 解决方案
+
+- 显式判空并在缺失时抛业务异常（台账行不存在语义），避免 `!` 抑制符掩盖真实分支
+- 复测：`dotnet build Mes.slnx -warnaserror` 0 错误 0 警告；`Mes.Domain.Tests` 181 通过、`Mes.EntityFrameworkCore.Tests` 65 通过
+
+### 涉及模块
+
+- `src/Mes.EntityFrameworkCore/Inventory/InventoryLedgerLockRepository.cs`
+
+### 最终结果
+
+已解决。门禁归零，S6 构建期门禁通过。
+
+### 经验总结
+
+- 并发扣减这类关键路径上的「查不到就 null」必须显式转成业务异常，用 `!` 抑制只会把风险推到运行期。
+- `-warnaserror` 应作为常规门禁而非发布前才开，CS8600 这类空引用告警在锁路径上极易演变成生产 NRE。
+
+## 领料明细 warehouseId 可空导致接口 400
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S6（回归清单 3.2.4）
+
+### 问题描述
+
+调用领料接口时不传 `warehouseId`（或显式传 `null`）返回 400，前端未给仓库默认值时空提交即报错，提示信息也未指向缺失字段。
+
+### 错误表现
+
+- `POST /api/app/work-orders/{id}/issue` 携带 `warehouseId=null` → HTTP 400，`errors[0].code` 为模型校验类错误而非 `Mes:*` 业务码
+
+### 问题原因
+
+`IssueWorkOrderItemDto.warehouseId` 声明为可空 `Guid?`，而库存扣减必须定位到具体仓库台账行，缺值只能在应用层兜底或直接崩在后续查询上；契约层没有把「必填」表达出来。
+
+### 解决方案
+
+- `IssueWorkOrderItemDto.WarehouseId` 改为不可空 `Guid` 并加 `[Required]`，把约束前移到模型校验
+- 应用层不再做 `warehouseId.HasValue` 分支，直接按值查询台账
+- 复测：正常领料 `SF-CONTROLLER-01` 原料仓 80→60 并生成 `Outbound -20`、`referenceDocNo=WO2026122500006`；缺省 `warehouseId` 时 400 提前暴露
+
+### 涉及模块
+
+- `src/Mes.Application.Contracts/WorkOrders/IssueWorkOrderItemDto.cs`
+- `src/Mes.Application/WorkOrders/WorkOrderAppService.cs`（`IssueAsync`）
+
+### 最终结果
+
+已解决。领料必填字段在契约层生效，回归 3.2.4 通过。
+
+### 经验总结
+
+- 必填约束写在 DTO 上比写在服务里更早生效，也更容易被前端契约测试发现；可空类型不是「宽容」，而是把校验责任推给了运行期。
+- 涉及库存定位的标识（仓库、物料、批次）一律不可空，缺值时应在模型校验阶段失败，而不是等到台账查询返回空。

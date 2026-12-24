@@ -220,7 +220,8 @@ public class InventoryManager : DomainService
                 input.WarehouseId,
                 delta,
                 now,
-                documentNo);
+                documentNo,
+                reason: input.Reason);
 
             await _inboundRecordRepository.InsertAsync(inboundRecord, autoSave: false, cancellationToken);
         }
@@ -243,7 +244,8 @@ public class InventoryManager : DomainService
                 input.WarehouseId,
                 -lossQty,
                 now,
-                documentNo);
+                documentNo,
+                reason: input.Reason);
 
             await _outboundRecordRepository.InsertAsync(outboundRecord, autoSave: false, cancellationToken);
         }
@@ -324,7 +326,8 @@ public class InventoryManager : DomainService
             now,
             original.ReferenceDocNo,
             original.UnitCost,
-            original.Id);
+            original.Id,
+            input.Reason);
 
         await _transactionRepository.InsertAsync(transaction, autoSave: false, cancellationToken);
 

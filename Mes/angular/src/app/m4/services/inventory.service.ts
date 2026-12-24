@@ -11,6 +11,8 @@ import {
   OutboundRecordQuery,
   StockAdjustInput,
   StockAdjustResultDto,
+  StockReverseInput,
+  StockReverseResultDto,
   StockTransactionDto,
   StockTransactionQuery,
 } from '../models/inventory.model';
@@ -85,6 +87,11 @@ export class InventoryService {
   /** 盘点调整：差额 0 时后端返回 200 + message（D-M4-18） */
   adjust(input: StockAdjustInput): Observable<StockAdjustResultDto> {
     return this.api.create<StockAdjustResultDto>(`${this.transactionPath}/adjust`, input);
+  }
+
+  /** 红冲：生成反向 Reversal 流水，台账回到原流水发生前数值（D-M4-4） */
+  reverse(input: StockReverseInput): Observable<StockReverseResultDto> {
+    return this.api.create<StockReverseResultDto>(`${this.transactionPath}/reversal`, input);
   }
 
   /** 台账下拉/排序辅助：按指定字段排序的默认 sorting 串 */

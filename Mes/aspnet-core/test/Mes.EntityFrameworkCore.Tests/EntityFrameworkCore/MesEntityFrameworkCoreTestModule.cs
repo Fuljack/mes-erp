@@ -19,7 +19,7 @@ namespace Mes.EntityFrameworkCore;
     )]
 public class MesEntityFrameworkCoreTestModule : AbpModule
 {
-    private AbpUnitTestSqliteDatabase _database;
+    private AbpUnitTestSqliteDatabase _database = default!;
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {

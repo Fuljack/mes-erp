@@ -7,6 +7,7 @@ using Mes.Common;
 using Mes.Materials;
 using Mes.Permissions;
 using Mes.Warehouses;
+using Mes.WorkOrders;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
@@ -28,6 +29,7 @@ public class StockTransactionAppService : MesAppService, IStockTransactionAppSer
     private readonly IRepository<StockTransaction, Guid> _transactionRepository;
     private readonly IRepository<Material, Guid> _materialRepository;
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
+    private readonly IRepository<WorkOrder, Guid> _workOrderRepository;
     private readonly InventoryManager _inventoryManager;
     private readonly MesApplicationMappers _mappers;
 
@@ -35,12 +37,14 @@ public class StockTransactionAppService : MesAppService, IStockTransactionAppSer
         IRepository<StockTransaction, Guid> transactionRepository,
         IRepository<Material, Guid> materialRepository,
         IRepository<Warehouse, Guid> warehouseRepository,
+        IRepository<WorkOrder, Guid> workOrderRepository,
         InventoryManager inventoryManager,
         MesApplicationMappers mappers)
     {
         _transactionRepository = transactionRepository;
         _materialRepository = materialRepository;
         _warehouseRepository = warehouseRepository;
+        _workOrderRepository = workOrderRepository;
         _inventoryManager = inventoryManager;
         _mappers = mappers;
     }
@@ -132,6 +136,64 @@ public class StockTransactionAppService : MesAppService, IStockTransactionAppSer
             TransactionId = result.Transaction?.Id,
             Message = result.IsChanged ? null : L["Mes:Inventory:AdjustNoDifference"].Value
         };
+    }
+
+    /// <summary>
+    /// 红冲（D-M4-4）：对已完成来源单据的流水生成反向 <c>Reversal</c> 流水，台账回到原流水发生前数值。
+    /// <para>
+    /// 单据状态由本层判定并下传：原流水关联单号能对上工单时，工单必须为 <see cref="WorkOrderStatus.Completed"/>；
+    /// 对不上工单（盘点、外部单据）时不额外施加单据状态约束。领域层只认
+    /// <see cref="ReverseInventoryInput.SourceDocumentCompleted"/> 布尔值，保持 D-M4-7 的单向依赖。
+    /// </para>
+    /// </summary>
+    [Authorize(MesPermissions.Inventories.Adjust)]
+    public virtual async Task<StockReverseResultDto> ReverseAsync(StockReverseInput input)
+    {
+        var original = await _transactionRepository.FindAsync(input.OriginalTransactionId);
+        if (original == null)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Inventory.OriginalTransactionMissing)
+                .WithData("originalTransactionId", input.OriginalTransactionId);
+        }
+
+        var sourceDocumentCompleted = await IsSourceDocumentCompletedAsync(original);
+
+        var result = await _inventoryManager.ReverseAsync(new ReverseInventoryInput(
+            input.OriginalTransactionId,
+            sourceDocumentCompleted,
+            input.Reason));
+
+        return new StockReverseResultDto
+        {
+            LedgerId = result.LedgerId,
+            MaterialId = result.MaterialId,
+            WarehouseId = result.WarehouseId,
+            OnHandQty = result.OnHandQty,
+            ReservedQty = result.ReservedQty,
+            AvailableQty = result.AvailableQty,
+            Delta = result.Delta,
+            DocumentNo = result.DocumentNo,
+            TransactionId = result.Transaction?.Id
+        };
+    }
+
+    /// <summary>
+    /// 判定原流水的来源单据是否已完成：按关联单号查工单，命中则要求 <c>Completed</c>；
+    /// 关联单号为空或对不上工单（盘点 / 外部单据）时返回 true，不额外限制。
+    /// </summary>
+    private async Task<bool> IsSourceDocumentCompletedAsync(StockTransaction original)
+    {
+        var documentNo = original.ReferenceDocNo;
+        if (string.IsNullOrWhiteSpace(documentNo))
+        {
+            return true;
+        }
+
+        var query = await _workOrderRepository.GetQueryableAsync();
+        var order = await AsyncExecuter.FirstOrDefaultAsync(
+            query.Where(order => order.OrderNo == documentNo));
+
+        return order == null || order.Status == WorkOrderStatus.Completed;
     }
 
     /// <summary>

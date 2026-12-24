@@ -11,8 +11,9 @@ namespace Mes.Controllers;
 
 /// <summary>
 /// 库存流水控制器（API规范.md §8.4，M4-S4）。
-/// 流水只读不可改、不可删，差错以红冲新流水表达，因此本控制器只提供列表查询与盘点调整两个端点：
-/// GET <c>/api/app/stock-transactions</c>、POST <c>/api/app/stock-transactions/adjust</c>。
+/// 流水只读不可改、不可删，差错以红冲新流水表达，因此本控制器只提供列表查询、盘点调整与红冲三个端点：
+/// GET <c>/api/app/stock-transactions</c>、POST <c>/api/app/stock-transactions/adjust</c>、
+/// POST <c>/api/app/stock-transactions/reversal</c>。
 /// 台账（<c>/api/app/inventories</c>）、入库记录（<c>/api/app/inbound-records</c>）、
 /// 出库记录（<c>/api/app/outbound-records</c>）走 ABP 自动 API，不在此重复暴露。
 /// </summary>
@@ -60,5 +61,21 @@ public class StockTransactionsController : MesController
     public virtual Task<StockAdjustResultDto> AdjustAsync([FromBody] StockAdjustInput input)
     {
         return _stockTransactionAppService.AdjustAsync(input);
+    }
+
+    /// <summary>
+    /// 红冲：对来源单据已 <c>Completed</c> 的流水生成反向 <c>Reversal</c> 流水，台账回到原流水发生前的数值。
+    /// 同一流水只允许红冲一次，已被红冲过的流水再次提交被拒。
+    /// </summary>
+    /// <param name="input">红冲参数：被冲销的原流水 ID、红冲原因</param>
+    /// <response code="200">成功，返回红冲后台账快照与 Reversal 流水</response>
+    /// <response code="400">原流水不存在，错误码 Mes:Inventory:OriginalTransactionMissing</response>
+    /// <response code="409">来源单据未完成、原流水本身是红冲流水或已红冲过，错误码 Mes:Inventory:ReversalNotAllowed</response>
+    /// <response code="403">当前账号无库存盘点调整权限</response>
+    [HttpPost("reversal")]
+    [Authorize(MesPermissions.Inventories.Adjust)]
+    public virtual Task<StockReverseResultDto> ReverseAsync([FromBody] StockReverseInput input)
+    {
+        return _stockTransactionAppService.ReverseAsync(input);
     }
 }

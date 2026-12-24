@@ -44,6 +44,8 @@ export interface StockTransactionDto {
   unitCost: number | null;
   referenceDocNo: string | null;
   originalTransactionId: string | null;
+  /** 调整原因 / 红冲原因（回归 4.9：原因在流水中可查看） */
+  reason: string | null;
   createTime: string;
 }
 
@@ -170,6 +172,25 @@ export interface StockAdjustResultDto {
   documentNo: string | null;
   transactionId: string | null;
   message: string | null;
+}
+
+/** 红冲入参（POST /api/app/stock-transactions/reversal；单据是否已完成由服务端判定） */
+export interface StockReverseInput {
+  originalTransactionId: string;
+  reason?: string | null;
+}
+
+/** 红冲结果：红冲后台账快照 + 新生成的 Reversal 流水 */
+export interface StockReverseResultDto {
+  ledgerId: string;
+  materialId: string;
+  warehouseId: string;
+  onHandQty: number;
+  reservedQty: number;
+  availableQty: number;
+  delta: number;
+  documentNo: string | null;
+  transactionId: string | null;
 }
 
 /** 台账排序白名单（与后端 ApplySorting 一致） */

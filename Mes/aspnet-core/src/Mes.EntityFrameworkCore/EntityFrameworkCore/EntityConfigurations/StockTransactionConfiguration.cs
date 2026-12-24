@@ -43,6 +43,7 @@ public class StockTransactionConfiguration : IEntityTypeConfiguration<StockTrans
         b.Property(x => x.Qty).HasPrecision(18, 4).IsRequired();
         b.Property(x => x.UnitCost).HasPrecision(18, 4);
         b.Property(x => x.ReferenceDocNo).HasMaxLength(StockTransaction.ReferenceDocNoMaxLength);
+        b.Property(x => x.Reason).HasMaxLength(StockTransaction.ReasonMaxLength);
         b.Property(x => x.CreateTime).HasColumnType("timestamptz").HasDefaultValueSql("now()").IsRequired();
         b.Property(x => x.ConcurrencyStamp).HasMaxLength(40);
         b.Property(x => x.CreationTime).HasColumnType("timestamptz").HasDefaultValueSql("now()");

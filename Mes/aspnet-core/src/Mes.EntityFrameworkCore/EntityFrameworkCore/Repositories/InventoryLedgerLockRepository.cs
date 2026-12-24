@@ -58,7 +58,7 @@ FOR UPDATE;";
         {
             // 同一 UoW 内若台账已在变更跟踪器中（如测试预置期初库存），必须复用该实例，
             // 否则后续 UpdateAsync 附加新实例会因主键相同而抛 tracking 冲突。
-            InventoryLedger trackedLedger = null;
+            InventoryLedger? trackedLedger = null;
             foreach (var entry in dbContext.ChangeTracker.Entries<InventoryLedger>())
             {
                 if (entry.Entity.MaterialId == materialId && entry.Entity.WarehouseId == warehouseId)

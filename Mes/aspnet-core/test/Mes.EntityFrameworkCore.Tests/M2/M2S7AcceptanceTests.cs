@@ -107,7 +107,7 @@ public class M2S7AcceptanceTests : MesEntityFrameworkCoreTestBase
 
             foreach (var item in result.Items)
             {
-                if (!expected.TryGetValue(item.MaterialCode, out var exp))
+                if (item.MaterialCode is null || !expected.TryGetValue(item.MaterialCode, out var exp))
                 {
                     continue; // 根物料自身可能出现在 items 中，单独放行
                 }

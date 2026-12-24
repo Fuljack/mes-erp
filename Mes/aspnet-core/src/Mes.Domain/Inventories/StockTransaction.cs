@@ -18,6 +18,9 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
     /// <summary>关联单据号最大长度（工单号 / 调整单号 SA+yyyyMMdd+5 位）。</summary>
     public const int ReferenceDocNoMaxLength = 32;
 
+    /// <summary>调整/红冲原因最大长度（回归 4.9：原因需在流水中可查看）。</summary>
+    public const int ReasonMaxLength = 256;
+
     /// <summary>租户 ID，NULL 为宿主。</summary>
     public Guid? TenantId { get; set; }
 
@@ -42,6 +45,9 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
     /// <summary>被冲销的原流水 ID，仅 Reversal 填写，自引用外键 ON DELETE RESTRICT（D-M4-4）。</summary>
     public Guid? OriginalTransactionId { get; private set; }
 
+    /// <summary>调整原因 / 红冲原因，varchar(256)，可空（回归 4.9、M4-S0 A6：原因可在流水中查看）。</summary>
+    public string? Reason { get; private set; }
+
     /// <summary>业务发生时间，timestamptz，与框架 creation_time 语义不同（可回填补录）。</summary>
     public DateTime CreateTime { get; private set; }
 
@@ -61,7 +67,8 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
         DateTime createTime,
         string? referenceDocNo = null,
         decimal? unitCost = null,
-        Guid? originalTransactionId = null)
+        Guid? originalTransactionId = null,
+        string? reason = null)
         : base(id)
     {
         TransactionType = transactionType;
@@ -72,5 +79,6 @@ public class StockTransaction : FullAuditedAggregateRoot<Guid>, IHasConcurrencyS
         ReferenceDocNo = referenceDocNo;
         UnitCost = unitCost;
         OriginalTransactionId = originalTransactionId;
+        Reason = reason;
     }
 }

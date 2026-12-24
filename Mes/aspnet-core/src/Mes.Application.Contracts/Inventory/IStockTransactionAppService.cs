@@ -21,4 +21,11 @@ public interface IStockTransactionAppService : IApplicationService
     /// 差额为 0 时不写流水、不取号，仅返回台账快照。
     /// </summary>
     Task<StockAdjustResultDto> AdjustAsync(StockAdjustInput input);
+
+    /// <summary>
+    /// 红冲（D-M4-4）：对已完成来源单据的流水生成反向 <c>Reversal</c> 流水并回退台账，
+    /// 台账回到原流水发生前的数值；同一流水二次红冲被拒（回归 3.4.11）。
+    /// 「来源单据是否 Completed」由本层按关联单号查询后传给领域层，领域层不反向依赖 M3（D-M4-7）。
+    /// </summary>
+    Task<StockReverseResultDto> ReverseAsync(StockReverseInput input);
 }

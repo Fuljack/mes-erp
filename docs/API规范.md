@@ -1,6 +1,8 @@
 # MES 系统 API 规范
 
-版本：v3.0｜日期：2026-12-13｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
+版本：v3.1｜日期：2026-12-25｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
+
+> v3.1（2026-12-25，M4-S6 实测回填）：§8.4 端点表补齐 `POST /api/app/stock-transactions/reversal` 与 `GET /api/app/warehouse-locations` 两行；新增 §8.4.2 红字反向端点契约、§8.4.3 运行时实测确认（鉴权矩阵 403/401 与状态码实测）；契约测试用例数修正为 10 项。
 
 > 本文档是《需求文档.md》v3.0 的配套契约说明，对应需求文档 §2（业务模块范围）、§5（数据模型要点）、§8.1（API 契约规范）、§11（技术亮点）。接口清单只覆盖四个模块的主干能力，不含报表、财务与第三方集成。
 
@@ -795,6 +797,8 @@ D-M4-8 口径：本期不建独立调整单表，「调整单」由该 `Adjustme
 | GET `/api/app/outbound-records` | ABP 自动 API（`OutboundRecordAppService`） | `Mes.Inventories` | 同上，转 `outbound-records` |
 | GET `/api/app/stock-transactions` | 显式控制器 `StockTransactionsController` | `Mes.Inventories` | `StockTransactionAppService` 标 `[RemoteService(IsEnabled = false)]`，避免与显式控制器重复注册同一模板 |
 | POST `/api/app/stock-transactions/adjust` | 显式控制器 `StockTransactionsController` | `Mes.Inventories.Adjust` | 方法级 `[Authorize]` 覆盖类级，越权返回 403 + 统一包装 |
+| POST `/api/app/stock-transactions/reversal` | 显式控制器 `StockTransactionsController` | `Mes.Inventories.Adjust` | 红字反向（需求文档 §6.3 红冲）；方法级 `[Authorize]` 覆盖类级，权限点复用 `Adjust` 不新增；二次红冲 409 `Mes:Inventory:ReversalNotAllowed` |
+| GET `/api/app/warehouse-locations` | ABP 自动 API（`WarehouseLocationAppService`） | `Mes.Warehouses.Default` | 只读契约，仅暴露 `GetListAsync`；D-M4-20 本轮不交付库位维护页面，接口保留以免权限总数变动 |
 
 响应包装由 `MesResponseWrapperFilter` 统一处理，`RemoteServiceErrorResponse` 落为 `success=false` / `data=null` / `errors[]`；控制器 `[ApiExplorerSettings(GroupName = "m4-inventory")]` 与既有 M1–M3 一致声明，Swagger 文档分组仍沿用 M1 的 `api/app` 前缀归集（与 M2/M3 现状相同，分组独立化留待路由前缀整体重构）。
 
@@ -806,8 +810,50 @@ D-M4-8 口径：本期不建独立调整单表，「调整单」由该 `Adjustme
 | `Query_Services_Should_Keep_Conventional_Api_Enabled` | 台账/出入库三个应用服务自动 API 保持开启；流水服务自动 API 已关闭 |
 | `StockTransactionsController_Should_Declare_App_Area_Route_And_Swagger_Group` | `[Area("app")]` + `[Route("api/app/stock-transactions")]` + 分组 `m4-inventory` |
 | `StockTransactionsController_Endpoints_Should_Match_Frozen_Contract` | GET 无模板附加、POST 模板 `adjust`；读端点 `Mes.Inventories`、写端点 `Mes.Inventories.Adjust` 且两者不同 |
-| `All_Controller_Endpoints_Should_Be_Authorized` | 控制器仅 2 个端点，均声明 `Mes.Inventories` 前缀权限点 |
+| `All_Controller_Endpoints_Should_Be_Authorized` | 控制器共 3 个端点（`GetListAsync` / `AdjustAsync` / `ReverseAsync`），均声明非空权限点 |
+| `Reversal_Endpoint_Should_Be_Post_Reversal_With_Adjust_Policy` | `ReverseAsync` 为 `POST reversal` 且权限点为 `Mes.Inventories.Adjust`（S6 补录端点后新增，M4 契约测试累计 10 项） |
+| `WarehouseLocation_Service_Should_Expose_Read_Only_Conventional_Api` | `GET /api/app/warehouse-locations` 自动 API 开启、类级 `[Authorize]` 复用 `Mes.Warehouses.Default`、仅暴露 1 个只读方法（S5 随 D-M4-20 补测） |
 
+
+### 8.4.2 红字反向端点（M4-S6 补录）
+
+`POST /api/app/stock-transactions/reversal`，权限点 `Mes.Inventories.Adjust`（与盘点调整共用，不新增权限点，权限总数保持 21）。
+
+请求体 `StockReverseInput`：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `originalTransactionId` | guid | 是 | 被冲销的原流水 ID；同一流水只允许红冲一次 |
+| `reason` | string(≤256) | 否 | 红冲原因，落库到新流水的 `reason` 列并可通过流水接口回显 |
+
+响应 `StockReverseResultDto`：`ledgerId`、`materialId`、`warehouseId`、`onHandQty`（回到原流水发生前的数值）、`reservedQty`（本期恒 0）、`availableQty`、`delta`（与原流水反向）、`documentNo`（红冲单号）、`transactionId`（本次写入的 `Reversal` 流水 ID）。
+
+错误：原流水不存在 → 404 `Mes:Inventory:OriginalTransactionMissing`；来源单据未 `Completed` 或已被红冲 → 409 `Mes:Inventory:ReversalNotAllowed`；无 `Mes.Inventories.Adjust` → 403。原流水与红冲流水在同一条 UoW 内完成，台账、`Reversal` 流水与来源单据状态同事务提交。
+
+### 8.4.3 运行时实测确认（M4-S6，2026-12-25）
+
+鉴权矩阵（真实 Host，验收人 Fuljack）：
+
+| 端点 | 无权限用户 `noperm_m4s6` | `admin` | 无 Token |
+|---|---|---|---|
+| GET `/api/app/inventories` | 403 | 非 403 | 401 |
+| GET `/api/app/stock-transactions` | 403 | 非 403 | 401 |
+| POST `/api/app/stock-transactions/adjust` | 403 | 非 403 | 401 |
+| POST `/api/app/stock-transactions/reversal` | 403 | 非 403 | 401 |
+| GET `/api/app/work-orders` | 403 | 非 403 | 401 |
+
+状态码与字段实测：
+
+| 场景 | 实测结果 |
+|---|---|
+| 领料超库存（`available=60`、`required=200000`） | 409 `Mes:Inventory:InsufficientStock`，台账与领料明细零变化 |
+| 完工红冲 `IN2026122500003` | 生成 `Reversal -10`（`reason=S6 完工入库红冲`），台账 20→10，`documentNo` 正常回填 |
+| 二次红冲同一流水 | 409 `Mes:Inventory:ReversalNotAllowed`，台账不变 |
+| 盘点无差异 | HTTP 200，`isChanged=false`、`documentNo=null`、不写流水，`message` 携带「盘点无差异」提示（D-M4-18） |
+| 流水 `reason` 回显 | `StockTransactionDto` 含 `reason`，接口实测返回调整/红冲时填写的原因 |
+| 台账与流水对账 | 原料 85 = 流水合计 85（8 条）；成品 10 = 流水合计 10（5 条） |
+
+本轮补录说明：`POST /api/app/stock-transactions/reversal` 在 S3/S4 已随控制器落地并接入契约测试，但 §8.4 端点表此前仅登记 GET 与 `adjust` 两行，本版补齐该行与 `WarehouseLocation` 只读契约行；`All_Controller_Endpoints_Should_Be_Authorized` 的端点计数同步由 2 修正为 3，并新增 `Reversal_Endpoint_Should_Be_Post_Reversal_With_Adjust_Policy` 用例，M4 契约测试累计 10 项。
 
 ## 9. 接口设计自检清单
 

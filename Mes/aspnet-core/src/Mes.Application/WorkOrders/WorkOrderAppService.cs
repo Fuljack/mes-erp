@@ -299,14 +299,18 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
         await EnsureWarehouseExistsAsync(warehouseId);
 
         var order = await GetOrderAsync(id, includeDetails: true);
+
+        // 入库量必须在状态流转前解析：CompleteAsync 会改写 ActualOutput 相关状态，
+        // 且多工序场景下 ActualOutput 是各工序合格数的累加（回归 3.4.6）。
+        var inboundQty = await ResolveCompletedQtyAsync(order);
         order = await _workOrderManager.CompleteAsync(order);
 
-        if (order.ActualOutput > 0)
+        if (inboundQty > 0m)
         {
             await _inventoryManager.ReceiveAsync(new ReceiveInventoryInput(
                 order.ProductMaterialId,
                 warehouseId,
-                order.ActualOutput,
+                inboundQty,
                 order.OrderNo,
                 InboundSourceType.Production,
                 input.BatchNo,
@@ -314,6 +318,51 @@ public class WorkOrderAppService : MesAppService, IWorkOrderAppService
         }
 
         return await MapSingleAsync(order);
+    }
+
+    /// <summary>
+    /// 完工入库计量口径（回归 3.4.6 修复）。
+    /// <para>
+    /// <see cref="WorkOrder.ActualOutput"/> 是各工序报工合格数的<b>累加</b>（见 <see cref="WorkOrder.AddReport"/>），
+    /// 多工序场景下直接拿它入库会让入库量按工序道数虚高：2 道工序各报合格 10 件 → 工单 <c>ActualOutput = 20</c>，
+    /// 但成品只有 10 件，却按 20 件入库。
+    /// </para>
+    /// <para>
+    /// 口径：工单绑定工艺路线时，成品数取<b>末道工序</b>（<c>SequenceNo</c> 最大）的报工合格数；
+    /// 未绑路线、末道工序尚未报工（例如只按工单整体报工）或末道合格数为 0 时，回落 <c>ActualOutput</c>，
+    /// 保持 M3 既有「单工序/整体报工」行为不变。
+    /// </para>
+    /// </summary>
+    private async Task<decimal> ResolveCompletedQtyAsync(WorkOrder order)
+    {
+        if (order.ActualOutput <= 0m)
+        {
+            return 0m;
+        }
+
+        if (!order.RouteId.HasValue)
+        {
+            return order.ActualOutput;
+        }
+
+        var query = await _processRouteRepository.WithDetailsAsync(x => x.Steps);
+        var route = await AsyncExecuter.FirstOrDefaultAsync(
+            query.Where(x => x.Id == order.RouteId.Value));
+
+        var lastStepId = route?.Steps
+            .OrderBy(x => x.SequenceNo)
+            .LastOrDefault()?.Id;
+
+        if (!lastStepId.HasValue)
+        {
+            return order.ActualOutput;
+        }
+
+        var finalStepQty = order.Reports
+            .Where(x => x.StepId == lastStepId.Value)
+            .Sum(x => x.QualifiedQty);
+
+        return finalStepQty > 0m ? finalStepQty : order.ActualOutput;
     }
 
     /// <summary>

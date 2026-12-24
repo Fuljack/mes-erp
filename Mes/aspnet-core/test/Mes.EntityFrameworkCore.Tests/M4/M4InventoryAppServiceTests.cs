@@ -277,6 +277,20 @@ public class M4InventoryAppServiceTests : MesEntityFrameworkCoreTestBase
             adjusted.Items.Count(x => x.ReferenceDocNo != null && x.ReferenceDocNo.StartsWith("SA", StringComparison.OrdinalIgnoreCase))
                 .ShouldBe(1);
 
+            // 回归 4.9：盘点调整填写的原因可在流水中查看
+            adjusted.Items.Single(x => x.ReferenceDocNo != null && x.ReferenceDocNo.StartsWith("SA", StringComparison.OrdinalIgnoreCase))
+                .Reason.ShouldBe("盘盈");
+
+            var adjustments = await _stockTransactionAppService.GetListAsync(new GetStockTransactionsInput
+            {
+                MaterialId = material.Id
+            });
+            adjustments.Items.Single(x => x.TransactionType == TransactionType.Outbound && x.ReferenceDocNo != null
+                    && x.ReferenceDocNo.StartsWith("SA", StringComparison.OrdinalIgnoreCase))
+                .Reason.ShouldBe("盘亏");
+            adjustments.Items.Where(x => x.ReferenceDocNo != null && x.ReferenceDocNo.StartsWith("IN-", StringComparison.OrdinalIgnoreCase))
+                .ShouldAllBe(x => x.Reason == null);
+
             var ledger = await _inventoryAppService.GetListAsync(new GetInventoriesInput { MaterialId = material.Id });
             ledger.TotalCount.ShouldBe(1);
             ledger.Items.Single().OnHandQty.ShouldBe(11m);
