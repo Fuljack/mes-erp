@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -33,7 +34,7 @@ import { InventoryService } from '../services/inventory.service';
  */
 @Component({
   selector: 'app-stock-transaction-list',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, MesPermissionDirective],
   templateUrl: './stock-transaction-list.component.html',
 })
 export class StockTransactionListComponent implements OnInit {

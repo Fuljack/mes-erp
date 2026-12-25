@@ -12,29 +12,29 @@
       <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading" (click)="load()">刷新</button>
 
       @if (canReleaseOrder()) {
-        <button type="button" class="btn btn-outline-success btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('release')">
+        <button type="button" class="btn btn-outline-success btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="runStatusAction('release')">
           {{ runningAction === 'release' ? '处理中…' : '下达' }}
         </button>
       }
       @if (canReportOrder()) {
-        <button type="button" class="btn btn-primary btn-sm" [disabled]="!!runningAction" (click)="openReport()">报工</button>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.Production.Execute'" (click)="openReport()">报工</button>
       }
       @if (canCompleteOrder()) {
-        <button type="button" class="btn btn-success btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('complete')">
+        <button type="button" class="btn btn-success btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.Production.Execute'" (click)="runStatusAction('complete')">
           {{ runningAction === 'complete' ? '处理中…' : '完工入库' }}
         </button>
       }
       @if (canCloseOrder()) {
-        <button type="button" class="btn btn-outline-dark btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('close')">
+        <button type="button" class="btn btn-outline-dark btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="runStatusAction('close')">
           {{ runningAction === 'close' ? '处理中…' : '归档' }}
         </button>
       }
       @if (canCancelOrder()) {
         @if (confirmCancel) {
-          <button type="button" class="btn btn-danger btn-sm" [disabled]="!!runningAction" (click)="runStatusAction('cancel')">确认作废</button>
+          <button type="button" class="btn btn-danger btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="runStatusAction('cancel')">确认作废</button>
           <button type="button" class="btn btn-outline-secondary btn-sm" (click)="dismissCancel()">取消</button>
         } @else {
-          <button type="button" class="btn btn-outline-warning btn-sm" [disabled]="!!runningAction" (click)="askCancel()">作废</button>
+          <button type="button" class="btn btn-outline-warning btn-sm" [disabled]="!!runningAction" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="askCancel()">作废</button>
         }
       }
     </div>
@@ -281,7 +281,7 @@
                 type="button"
                 class="btn btn-primary btn-sm"
                 [disabled]="!canIssueOrder() || !!runningAction || pendingIssueCount === 0"
-                (click)="submitIssue()"
+                *appMesPermission="'Mes.Production.Execute'" (click)="submitIssue()"
               >
                 {{ runningAction === 'issue' ? '提交中…' : '确认领料（' + pendingIssueCount + ' 条）' }}
               </button>

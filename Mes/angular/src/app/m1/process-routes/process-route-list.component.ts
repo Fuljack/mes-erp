@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -30,7 +31,7 @@ import { ProcessRouteService } from '../services/process-route.service';
  */
 @Component({
   selector: 'app-process-route-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MesPermissionDirective],
   templateUrl: './process-route-list.component.html',
 })
 export class ProcessRouteListComponent implements OnInit {

@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,7 +25,7 @@ import { WorkshopService } from '../services/workshop.service';
 /** 产线管理页：分页、排序、按车间筛选、增删改查（API规范 §8.1.1 #16–#20） */
 @Component({
   selector: 'app-production-line-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MesPermissionDirective],
   templateUrl: './production-line-list.component.html',
 })
 export class ProductionLineListComponent implements OnInit {

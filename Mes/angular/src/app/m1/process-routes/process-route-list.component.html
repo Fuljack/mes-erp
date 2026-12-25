@@ -6,7 +6,7 @@
     </div>
     <div class="d-flex gap-2">
       <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">新增工艺路线</button>
+      <button type="button" class="btn btn-primary btn-sm" *appMesPermission="'Mes.ProcessRoutes.Manage'" (click)="openCreate()">新增工艺路线</button>
     </div>
   </div>
 
@@ -87,7 +87,7 @@
             </div>
           </div>
           <div class="mt-3 d-flex gap-2">
-            <button type="button" class="btn btn-primary btn-sm" [disabled]="saving" (click)="save()">
+            <button type="button" class="btn btn-primary btn-sm" *appMesPermission="'Mes.ProcessRoutes.Manage'" [disabled]="saving" (click)="save()">
               {{ saving ? '提交中…' : '保存' }}
             </button>
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">取消</button>
@@ -128,14 +128,14 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleSteps(item)">
                       {{ expandedRouteId === item.id ? '收起工序' : '工序' }}
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="openEdit(item)">编辑</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" *appMesPermission="'Mes.ProcessRoutes.Manage'" (click)="openEdit(item)">编辑</button>
                     @if (confirmDeleteId === item.id) {
                       <button type="button" class="btn btn-sm btn-danger" [disabled]="deleting" (click)="confirmDelete(item)">
                         {{ deleting ? '删除中…' : '确认删除' }}
                       </button>
                       <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDelete()">取消</button>
                     } @else {
-                      <button type="button" class="btn btn-sm btn-outline-danger" (click)="askDelete(item)">删除</button>
+                      <button type="button" class="btn btn-sm btn-outline-danger" *appMesPermission="'Mes.ProcessRoutes.Manage'" (click)="askDelete(item)">删除</button>
                     }
                   </div>
                 </td>
@@ -196,7 +196,7 @@
                           <input type="number" class="form-control form-control-sm" min="0" step="0.01" [(ngModel)]="stepForm.standardHours" />
                         </div>
                         <div class="col-12 col-md-2">
-                          <button type="button" class="btn btn-primary btn-sm w-100" [disabled]="stepSaving" (click)="addStep()">
+                          <button type="button" class="btn btn-primary btn-sm w-100" [disabled]="stepSaving" *appMesPermission="'Mes.ProcessRoutes.Manage'" (click)="addStep()">
                             {{ stepSaving ? '提交中…' : '追加工序' }}
                           </button>
                         </div>

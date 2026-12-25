@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,7 +23,7 @@ import { WorkshopService } from '../services/workshop.service';
 /** 车间管理页：分页、排序、筛选、增删改查（API规范 §8.1.1 #11–#15） */
 @Component({
   selector: 'app-workshop-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MesPermissionDirective],
   templateUrl: './workshop-list.component.html',
 })
 export class WorkshopListComponent implements OnInit {

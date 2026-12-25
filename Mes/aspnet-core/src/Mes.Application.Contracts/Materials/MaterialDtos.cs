@@ -35,6 +35,9 @@ public class MaterialDto
     /// <summary>是否启用。停用后不出现在列表筛选中、不可被工单下拉选择。</summary>
     public bool IsActive { get; set; }
 
+    /// <summary>乐观锁并发戳，修改时须原样回传，旧值提交将返回 409。</summary>
+    public string ConcurrencyStamp { get; set; } = string.Empty;
+
     /// <summary>创建时间。</summary>
     public DateTime CreationTime { get; set; }
 }
@@ -67,6 +70,9 @@ public class CreateUpdateMaterialDto
 
     /// <summary>是否启用，默认启用。</summary>
     public bool IsActive { get; set; } = true;
+
+    /// <summary>乐观锁并发戳，修改时传详情接口返回的值；不传表示不做并发校验（兼容旧调用）。</summary>
+    public string? ConcurrencyStamp { get; set; }
 }
 
 /// <summary>

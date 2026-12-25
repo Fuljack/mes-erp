@@ -28,6 +28,7 @@ export interface MaterialDto {
   defaultWarehouseId: string | null;
   safetyStockQty: number;
   isActive: boolean;
+  concurrencyStamp: string;
   creationTime: string;
 }
 
@@ -41,6 +42,8 @@ export interface CreateUpdateMaterialDto {
   defaultWarehouseId: string | null;
   safetyStockQty: number;
   isActive: boolean;
+  /** 乐观锁并发戳：修改时回传详情接口返回的值，旧值提交将返回 409 */
+  concurrencyStamp?: string | null;
 }
 
 export interface MaterialQuery extends PageQuery {
@@ -70,5 +73,6 @@ export function createEmptyMaterial(): CreateUpdateMaterialDto {
     defaultWarehouseId: null,
     safetyStockQty: 0,
     isActive: true,
+    concurrencyStamp: null,
   };
 }

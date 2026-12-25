@@ -1,4 +1,4 @@
-﻿{
+{
   "culture": "zh-Hans",
   "texts": {
     "AppName": "Mes",
@@ -16,6 +16,7 @@
     "Mes:Material:UnitRequired": "物料计量单位不能为空。",
     "Mes:Material:SafetyStockNegative": "安全库存量不能为负数，当前值 {value}。",
     "Mes:Material:DefaultWarehouseNotFound": "指定的默认仓库不存在或已被删除。",
+    "Mes:Material:ConcurrencyConflict": "该物料已被他人修改，请刷新后重新编辑。",
 
     "Mes:Warehouse:CodeDuplicated": "仓库编码 {code} 在租户内已存在，请更换后重试。",
     "Mes:Warehouse:InUse": "仓库 {code} 被物料的默认仓库、下级仓库、库存流水或台账引用，不能删除。",

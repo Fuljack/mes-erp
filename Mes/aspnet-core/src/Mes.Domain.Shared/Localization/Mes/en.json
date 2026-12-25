@@ -1,4 +1,4 @@
-﻿{
+{
   "culture": "en",
   "texts": {
     "AppName": "Mes",
@@ -15,6 +15,7 @@
     "Mes:Material:UnitRequired": "Material unit is required.",
     "Mes:Material:SafetyStockNegative": "Safety stock quantity cannot be negative. Current value: {value}.",
     "Mes:Material:DefaultWarehouseNotFound": "The specified default warehouse does not exist or has been deleted.",
+    "Mes:Material:ConcurrencyConflict": "This material has been modified by someone else. Refresh and edit again.",
     "Mes:Warehouse:CodeDuplicated": "Warehouse code {code} already exists in this tenant. Please use another code.",
     "Mes:Warehouse:InUse": "Warehouse {code} is referenced by a material default warehouse, a child warehouse, stock transactions or inventory ledgers and cannot be deleted.",
     "Mes:Warehouse:NotFound": "The warehouse does not exist or has been deleted.",

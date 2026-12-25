@@ -29,6 +29,9 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
         b.Property(x => x.SafetyStockQty).HasPrecision(18, 4).HasDefaultValue(0m);
         b.Property(x => x.IsActive).HasDefaultValue(true);
         b.Property(x => x.ExtProperties).HasColumnType("jsonb");
+        // 乐观锁并发戳：由应用层显式比对（旧值提交返回 409）；此处关闭 EF 并发令牌，
+        // 避免 ABP 对 IHasConcurrencyStamp 的默认令牌映射与显式版本比对叠加导致误报冲突。
+        b.Property(x => x.ConcurrencyStamp).HasMaxLength(64).IsConcurrencyToken(false);
         ApplyAuditColumnTypes(b);
 
         // uk_materials_tenant_code：tenant_id 置于首位；软删除记录不占用唯一性。

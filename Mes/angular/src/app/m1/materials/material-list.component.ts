@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,7 +30,7 @@ import { WarehouseService } from '../services/warehouse.service';
  */
 @Component({
   selector: 'app-material-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MesPermissionDirective],
   templateUrl: './material-list.component.html',
 })
 export class MaterialListComponent implements OnInit {
@@ -220,6 +221,7 @@ export class MaterialListComponent implements OnInit {
       defaultWarehouseId: item.defaultWarehouseId,
       safetyStockQty: item.safetyStockQty,
       isActive: item.isActive,
+      concurrencyStamp: item.concurrencyStamp,
     };
     this.formOpen = true;
 
@@ -241,6 +243,7 @@ export class MaterialListComponent implements OnInit {
             defaultWarehouseId: detail.defaultWarehouseId,
             safetyStockQty: detail.safetyStockQty,
             isActive: detail.isActive,
+            concurrencyStamp: detail.concurrencyStamp,
           };
         },
         error: (err: MesApiError) => {
@@ -277,6 +280,7 @@ export class MaterialListComponent implements OnInit {
       defaultWarehouseId: this.form.defaultWarehouseId || null,
       safetyStockQty: this.form.safetyStockQty === null || this.form.safetyStockQty === undefined ? 0 : Number(this.form.safetyStockQty),
       isActive: this.form.isActive,
+      concurrencyStamp: this.form.concurrencyStamp ?? null,
     };
 
     const request$ =

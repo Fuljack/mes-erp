@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -32,7 +33,7 @@ import { InventoryService } from '../services/inventory.service';
  */
 @Component({
   selector: 'app-inventory-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MesPermissionDirective],
   templateUrl: './inventory-list.component.html',
 })
 export class InventoryListComponent implements OnInit {

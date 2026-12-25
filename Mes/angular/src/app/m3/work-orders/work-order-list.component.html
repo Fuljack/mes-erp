@@ -6,7 +6,7 @@
     </div>
     <div class="d-flex gap-2">
       <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">新建工单</button>
+      <button type="button" class="btn btn-primary btn-sm" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="openCreate()">新建工单</button>
     </div>
   </div>
 
@@ -187,7 +187,7 @@
             </div>
           </div>
           <div class="d-flex gap-2 justify-content-end mt-3">
-            <button type="button" class="btn btn-primary btn-sm" [disabled]="saving" (click)="save()">
+            <button type="button" class="btn btn-primary btn-sm" *appMesPermission="'Mes.WorkOrders.Manage'" [disabled]="saving" (click)="save()">
               {{ saving ? '提交中…' : '提交建单' }}
             </button>
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">取消</button>
@@ -255,7 +255,7 @@
                         type="button"
                         class="btn btn-sm btn-outline-success"
                         [disabled]="runningActionId === item.id"
-                        (click)="runStatusAction(item, 'release')"
+                        *appMesPermission="'Mes.WorkOrders.Manage'" (click)="runStatusAction(item, 'release')"
                       >
                         {{ runningActionId === item.id ? '处理中…' : '下达' }}
                       </button>
@@ -267,13 +267,13 @@
                           type="button"
                           class="btn btn-sm btn-danger"
                           [disabled]="runningActionId === item.id"
-                          (click)="runStatusAction(item, 'cancel')"
+                          *appMesPermission="'Mes.WorkOrders.Manage'" (click)="runStatusAction(item, 'cancel')"
                         >
                           确认作废
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" (click)="dismissCancel()">取消</button>
                       } @else {
-                        <button type="button" class="btn btn-sm btn-outline-warning" (click)="askCancel(item)">作废</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" *appMesPermission="'Mes.WorkOrders.Manage'" (click)="askCancel(item)">作废</button>
                       }
                     }
                   </div>

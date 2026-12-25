@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import { AuthService } from '@abp/ng.core';
 import { Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
@@ -16,7 +17,11 @@ type ParamValue = string | number | boolean;
 @Injectable({ providedIn: 'root' })
 export class MesApiService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
   private readonly baseUrl = environment.apis.default.url;
+
+  /** 401 已触发跳转的幂等标记，避免同一页面多个并发请求重复跳转 */
+  private redirectingToLogin = false;
 
   /** 分页列表（GET，data 为 {page,pageSize,totalCount,items}） */
   list<T>(path: string, params: Record<string, ParamValue>): Observable<PagedResult<T>> {
@@ -118,6 +123,12 @@ export class MesApiService {
     const status = error?.status ?? 0;
     const body = error?.error;
 
+    // 回归清单 5.1 / 5.2：会话失效（401）时统一跳转登录页，避免只弹错误文案却仍停留在业务界面。
+    // 断网（status 0）不跳转，由各页面展示网络异常提示。
+    if (status === 401) {
+      this.redirectToLogin();
+    }
+
     if (body && typeof body === 'object') {
       const envelope = body as MesEnvelope<unknown>;
       if (Array.isArray(envelope.errors) && envelope.errors.length > 0) {
@@ -178,5 +189,20 @@ export class MesApiService {
       default:
         return `请求失败（HTTP ${status}）。`;
     }
+  }
+
+  /** 跳转 AuthServer 登录页；已在登录页时不重复跳转，避免循环 */
+  private redirectToLogin(): void {
+    if (this.redirectingToLogin) {
+      return;
+    }
+
+    const href = (window.location?.href ?? '').toLowerCase();
+    if (href.includes('/account/login')) {
+      return;
+    }
+
+    this.redirectingToLogin = true;
+    this.authService.navigateToLogin();
   }
 }

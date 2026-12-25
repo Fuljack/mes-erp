@@ -349,7 +349,10 @@ public class MesHttpApiHostModule : AbpModule
             [MesDomainErrorCodes.Inventory.InvalidQty] = HttpStatusCode.BadRequest,
             [MesDomainErrorCodes.Inventory.InvalidAdjustQty] = HttpStatusCode.BadRequest,
 
-            [MesDomainErrorCodes.Querying.InvalidSorting] = HttpStatusCode.BadRequest
+            [MesDomainErrorCodes.Querying.InvalidSorting] = HttpStatusCode.BadRequest,
+
+            // M1 物料乐观锁并发冲突（R5 6.4）
+            [MesDomainErrorCodes.Material.ConcurrencyConflict] = HttpStatusCode.Conflict
         };
 
         Configure<AbpExceptionHttpStatusCodeOptions>(options =>
@@ -372,8 +375,18 @@ public class MesHttpApiHostModule : AbpModule
 
     // M4-S7 修复项：M4 端点（含 ABP 自动 API 与自定义控制器）实际路由均在 api/app 下，
     // 与 M1 共享前缀，无法靠前缀区分；改为按资源段归类，使 m4-inventory 文档可用。
+    // R5 补齐项（2026-12-26）：m2-bom / m3-workorder 分组此前同样为 0 个路径，
+    // 按同一修法显式登记其资源段，使四个模块文档均可用。
     private static readonly Dictionary<string, string[]> ModuleSwaggerResourceSegments = new()
     {
+        ["m2-bom"] = new[]
+        {
+            "api/app/bom-headers"
+        },
+        ["m3-workorder"] = new[]
+        {
+            "api/app/work-orders"
+        },
         ["m4-inventory"] = new[]
         {
             "api/app/inventories",

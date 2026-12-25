@@ -104,7 +104,7 @@
                 <td>{{ originalLabel(item) }}</td>
                 <td>
                   @if (canReverse(item)) {
-                    <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="reversing" (click)="openReverse(item)">
+                    <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="reversing" *appMesPermission="'Mes.Inventories.Adjust'" (click)="openReverse(item)">
                       {{ reversing ? '提交中…' : '红冲' }}
                     </button>
                   } @else {
@@ -191,7 +191,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="reversing" (click)="closeReverse()">取消</button>
-          <button type="button" class="btn btn-danger btn-sm" [disabled]="reversing" (click)="submitReverse()">
+          <button type="button" class="btn btn-danger btn-sm" [disabled]="reversing" *appMesPermission="'Mes.Inventories.Adjust'" (click)="submitReverse()">
             {{ reversing ? '提交中…' : '确认红冲' }}
           </button>
         </div>

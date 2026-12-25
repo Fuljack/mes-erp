@@ -244,7 +244,7 @@ public class WorkOrderStateMachinePathMatrixTests
             WorkOrderStateMachine.CanTransit(order, to).ShouldBeFalse();
             var ex = Should.Throw<BusinessException>(() => WorkOrderStateMachine.Transit(order, to));
             ex.Code.ShouldBe(MesDomainErrorCodes.WorkOrder.InvalidStateTransition);
-            ex.Data["allowedTargets"].ToString().ShouldBeEmpty();
+            ex.Data["allowedTargets"]!.ToString().ShouldBeEmpty();
             order.Status.ShouldBe(terminal);
         }
     }

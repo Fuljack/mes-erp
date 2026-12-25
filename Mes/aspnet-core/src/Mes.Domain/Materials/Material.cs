@@ -41,6 +41,8 @@ public class Material : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>扩展属性（jsonb），仅承载非结构化、非查询条件的扩展内容。</summary>
     public string? ExtProperties { get; set; }
 
+    /// <summary>乐观锁并发戳由 AggregateRoot 基类提供，随每次更新变化；写入旧值将触发并发冲突。</summary>
+
     /// <summary>物料编码最大长度（数据库设计.md varchar(32)）。</summary>
     public const int CodeMaxLength = 32;
 

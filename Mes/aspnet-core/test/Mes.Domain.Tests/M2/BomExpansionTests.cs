@@ -392,7 +392,7 @@ public class BomExpansionTests
 
         ex.Code.ShouldBe(MesDomainErrorCodes.Bom.CircularReference);
         ex.Data["path"].ShouldNotBeNull();
-        ex.Data["path"].ToString()!.ShouldContain("->");
+        ex.Data["path"]!.ToString()!.ShouldContain("->");
     }
 
     [Fact]

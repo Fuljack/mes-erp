@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Mes.Common;
 using Mes.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -99,6 +100,15 @@ public class MaterialAppService : MesAppService, IMaterialAppService
     public async Task<MaterialDto> UpdateAsync(Guid id, CreateUpdateMaterialDto input)
     {
         var material = await _materialRepository.GetAsync(id);
+
+        // 乐观锁：请求携带的并发戳与当前库中不一致，说明该数据已被他人修改，拒绝覆盖。
+        if (!string.IsNullOrWhiteSpace(input.ConcurrencyStamp)
+            && !string.Equals(material.ConcurrencyStamp, input.ConcurrencyStamp, StringComparison.Ordinal))
+        {
+            throw new BusinessException(MesDomainErrorCodes.Material.ConcurrencyConflict);
+        }
+
+        material.ConcurrencyStamp = Guid.NewGuid().ToString("N");
 
         if (!string.Equals(material.Code, input.Code, StringComparison.Ordinal))
         {

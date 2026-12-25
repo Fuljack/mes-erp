@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { MesPermissionDirective } from '../../core/mes-permission.directive';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -37,7 +38,7 @@ type DetailAction = 'release' | 'cancel' | 'issue' | 'complete' | 'close';
  */
 @Component({
   selector: 'app-work-order-detail',
-  imports: [CommonModule, FormsModule, RouterLink, WorkOrderReportDialogComponent],
+  imports: [CommonModule, FormsModule, RouterLink, WorkOrderReportDialogComponent, MesPermissionDirective],
   templateUrl: './work-order-detail.component.html',
 })
 export class WorkOrderDetailComponent implements OnInit {

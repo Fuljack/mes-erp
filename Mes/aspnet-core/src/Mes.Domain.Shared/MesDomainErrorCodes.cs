@@ -41,6 +41,9 @@ public static class MesDomainErrorCodes
 
         /// <summary>指定的默认仓库不存在或已删除（400）。</summary>
         public const string DefaultWarehouseNotFound = "Mes:Material:DefaultWarehouseNotFound";
+
+        /// <summary>物料已被他人修改，并发冲突（409）。</summary>
+        public const string ConcurrencyConflict = "Mes:Material:ConcurrencyConflict";
     }
 
     /// <summary>仓库相关错误码（M1 基础数据管理）。</summary>

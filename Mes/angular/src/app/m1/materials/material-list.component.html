@@ -6,7 +6,7 @@
     </div>
     <div class="d-flex gap-2">
       <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">重置筛选</button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">新增物料</button>
+      <button type="button" class="btn btn-primary btn-sm" *appMesPermission="'Mes.Materials.Create'" (click)="openCreate()">新增物料</button>
     </div>
   </div>
 
@@ -124,7 +124,7 @@
             </div>
           </div>
           <div class="mt-3 d-flex gap-2">
-            <button type="button" class="btn btn-primary btn-sm" [disabled]="saving" (click)="save()">
+            <button type="button" class="btn btn-primary btn-sm" *appMesPermission="['Mes.Materials.Create', 'Mes.Materials.Update']" [disabled]="saving" (click)="save()">
               {{ saving ? '提交中…' : '保存' }}
             </button>
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">取消</button>
@@ -176,14 +176,14 @@
                 <td>{{ item.creationTime | date: 'yyyy-MM-dd HH:mm' }}</td>
                 <td class="text-end">
                   <div class="d-flex gap-1 justify-content-end">
-                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="openEdit(item)">编辑</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" *appMesPermission="'Mes.Materials.Update'" (click)="openEdit(item)">编辑</button>
                     @if (confirmDeleteId === item.id) {
                       <button type="button" class="btn btn-sm btn-danger" [disabled]="deleting" (click)="confirmDelete(item)">
                         {{ deleting ? '删除中…' : '确认删除' }}
                       </button>
                       <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDelete()">取消</button>
                     } @else {
-                      <button type="button" class="btn btn-sm btn-outline-danger" (click)="askDelete(item)">删除</button>
+                      <button type="button" class="btn btn-sm btn-outline-danger" *appMesPermission="'Mes.Materials.Delete'" (click)="askDelete(item)">删除</button>
                     }
                   </div>
                 </td>
