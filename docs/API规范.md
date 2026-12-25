@@ -1,8 +1,9 @@
 # MES 系统 API 规范
 
-版本：v3.1｜日期：2026-12-25｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
+版本：v3.2｜日期：2026-12-26｜技术栈：.NET 10 LTS + ABP.IO Framework 10.x + Angular 20 + PostgreSQL 15+
 
 > v3.1（2026-12-25，M4-S6 实测回填）：§8.4 端点表补齐 `POST /api/app/stock-transactions/reversal` 与 `GET /api/app/warehouse-locations` 两行；新增 §8.4.2 红字反向端点契约、§8.4.3 运行时实测确认（鉴权矩阵 403/401 与状态码实测）；契约测试用例数修正为 10 项。
+> v3.2（2026-12-26，M4-S7 模块验收回填）：§8.4 表格修正 `POST /api/app/stock-transactions/adjust` 的流水产出说明（原写「生成 `Adjustment` 流水」不成立）；新增 §8.4.4 冻结 D-M4-21（流水三类口径）与 D-M4-22（关联单号跳转口径），并补 Swagger 模块分组归属说明。
 
 > 本文档是《需求文档.md》v3.0 的配套契约说明，对应需求文档 §2（业务模块范围）、§5（数据模型要点）、§8.1（API 契约规范）、§11（技术亮点）。接口清单只覆盖四个模块的主干能力，不含报表、财务与第三方集成。
 
@@ -727,7 +728,7 @@ POST /api/app/work-orders/{id}/report
 | GET | `/api/app/stock-transactions` | `Mes.Inventories` | 出入库流水，参数 `materialId`、`type`、`referenceDocNo`、时间区间 |
 | GET | `/api/app/inbound-records` | `Mes.Inventories` | 入库记录列表 |
 | GET | `/api/app/outbound-records` | `Mes.Inventories` | 出库记录列表 |
-| POST | `/api/app/stock-transactions/adjust` | `Mes.Inventories.Adjust` | 盘点调整（生成 `Adjustment` 流水并修正台账） |
+| POST | `/api/app/stock-transactions/adjust` | `Mes.Inventories.Adjust` | 盘点调整（盘盈生成 `Inbound` + `StocktakeGain`、盘亏生成 `Outbound` + `StocktakeLoss` 并修正台账；差额 0 不写流水，D-M4-21） |
 | GET | `/api/app/warehouse-locations` | `Mes.Warehouses` | 库位只读列表，复用 M1 权限点（D-M4-10） |
 
 查询库存台账：
@@ -854,6 +855,24 @@ D-M4-8 口径：本期不建独立调整单表，「调整单」由该 `Adjustme
 | 台账与流水对账 | 原料 85 = 流水合计 85（8 条）；成品 10 = 流水合计 10（5 条） |
 
 本轮补录说明：`POST /api/app/stock-transactions/reversal` 在 S3/S4 已随控制器落地并接入契约测试，但 §8.4 端点表此前仅登记 GET 与 `adjust` 两行，本版补齐该行与 `WarehouseLocation` 只读契约行；`All_Controller_Endpoints_Should_Be_Authorized` 的端点计数同步由 2 修正为 3，并新增 `Reversal_Endpoint_Should_Be_Post_Reversal_With_Adjust_Policy` 用例，M4 契约测试累计 10 项。
+
+
+### 8.4.4 契约补充冻结（M4-S7，2026-12-26）
+
+**D-M4-21（流水类型三类口径）**：`TransactionType` 枚举维持 `Inbound` / `Outbound` / `Reversal` 三值，盘点调整不引入独立 `Adjustment` 流水类型，其差异以「`Inbound` + `StocktakeGain`（盘盈）/ `Outbound` + `StocktakeLoss`（盘亏）」承载，通过 `referenceDocNo` 的 `SA` 单号、`reason` 与出入库记录来源类型区分。原「四类型均有数据可查」表述作废，回归清单 4.5 已按此修正；`TransactionType.Adjustment` 保持 deprecated 说明。
+
+**D-M4-22（关联单号跳转口径）**：`StockTransaction.referenceDocNo` 为本笔凭证单号（`IN` / `SA`）或来源业务单号（工单号）；`InboundRecord.sourceDocNo` 存工单号或 `SA` 单号，`OutboundRecord.targetDocNo` 对称。前端按来源分派跳转，不做同字段反查：
+
+| 单号 | 去向 |
+| --- | --- |
+| `WO*` | `/m3/work-orders?filter=<单号>` |
+| `SA*` 且 `Outbound` | `/m4/outbound-records?targetDocNo=<单号>` |
+| `SA*` 非 `Outbound` | `/m4/inbound-records?sourceDocNo=<单号>` |
+| `IN*` | `/m4/inbound-records?warehouseId=<warehouseId>` |
+
+**Swagger 模块分组**：M1–M4 共享 `api/app` 前缀，分组归属改为显式资源段判定（`MesHttpApiHostModule.ModuleSwaggerResourceSegments`）。实测 `v1` 44 paths（库存类 0）、`m1-basic` 30 paths（库存类 0）、`m4-inventory` 7 paths（含 `adjust` 与 `reversal`，可在线调试）。`m2-bom` / `m3-workorder` 仍为 0 paths，作为独立增强项处理。
+
+**并发冲突错误码**：`xmin` 令牌漂移由 `InventoryManager.SaveLedgerAsync` 捕获 `AbpDbConcurrencyException` 转 `Mes:Inventory:ConcurrencyConflict`（409），中文文案「库存已被其他操作修改，本次更新未生效，请刷新后重试。」，不再返回无错误码的框架文案。
 
 ## 9. 接口设计自检清单
 

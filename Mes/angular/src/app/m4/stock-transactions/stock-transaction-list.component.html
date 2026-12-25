@@ -93,9 +93,15 @@
                   {{ formatQty(item.qty) }} {{ item.materialUnit || '' }}
                 </td>
                 <td class="text-end">{{ item.unitCost === null ? '—' : formatQty(item.unitCost) }}</td>
-                <td>{{ item.referenceDocNo || '—' }}</td>
+                <td>
+                  @if (docLink(item); as link) {
+                    <a [routerLink]="link.path" [queryParams]="link.queryParams" [title]="'查看关联单据 ' + item.referenceDocNo">{{ item.referenceDocNo }}</a>
+                  } @else {
+                    {{ item.referenceDocNo || '—' }}
+                  }
+                </td>
                 <td class="text-truncate" style="max-width: 12rem" [title]="item.reason || ''">{{ item.reason || '—' }}</td>
-                <td>{{ item.originalTransactionId ? item.originalTransactionId.substring(0, 8) : '—' }}</td>
+                <td>{{ originalLabel(item) }}</td>
                 <td>
                   @if (canReverse(item)) {
                     <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="reversing" (click)="openReverse(item)">

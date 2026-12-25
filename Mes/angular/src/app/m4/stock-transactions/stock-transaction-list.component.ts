@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 
@@ -32,7 +33,7 @@ import { InventoryService } from '../services/inventory.service';
  */
 @Component({
   selector: 'app-stock-transaction-list',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './stock-transaction-list.component.html',
 })
 export class StockTransactionListComponent implements OnInit {
@@ -241,6 +242,41 @@ export class StockTransactionListComponent implements OnInit {
 
   errorLabel(err: MesApiError): string {
     return err.message || err.code || `HTTP ${err.status}`;
+  }
+
+  /** 红冲来源（M4-S7 修复项）：优先显示原流水的关联单号，原流水不在当前页时回退为 ID 前 8 位 */
+  originalLabel(item: StockTransactionDto): string {
+    if (!item.originalTransactionId) {
+      return '—';
+    }
+    const origin = this.items.find(other => other.id === item.originalTransactionId);
+    return origin?.referenceDocNo || item.originalTransactionId.substring(0, 8);
+  }
+
+  /**
+   * 关联单号跳转（M4-S7 A5）：
+   * WO → 工单列表并按单号过滤；SA → 对应出入库记录页按来源/去向单号过滤；
+   * IN → 入库记录页并按物料所在仓库过滤（入库记录当前无入库单号字段，见 S7 遗留项）。
+   */
+  docLink(
+    item: StockTransactionDto,
+  ): { path: string[]; queryParams: Record<string, string> } | null {
+    const docNo = (item.referenceDocNo ?? '').trim();
+    if (!docNo) {
+      return null;
+    }
+    if (docNo.startsWith('WO')) {
+      return { path: ['/m3/work-orders'], queryParams: { filter: docNo } };
+    }
+    if (docNo.startsWith('SA')) {
+      return item.transactionType === 'Outbound'
+        ? { path: ['/m4/outbound-records'], queryParams: { targetDocNo: docNo } }
+        : { path: ['/m4/inbound-records'], queryParams: { sourceDocNo: docNo } };
+    }
+    if (docNo.startsWith('IN')) {
+      return { path: ['/m4/inbound-records'], queryParams: { warehouseId: item.warehouseId } };
+    }
+    return null;
   }
 
   /** 红冲流水自身不可再红冲；已被红冲过的原流水亦不可重复红冲 */

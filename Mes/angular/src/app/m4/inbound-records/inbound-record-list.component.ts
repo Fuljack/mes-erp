@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 
@@ -35,6 +36,7 @@ import { InventoryService } from '../services/inventory.service';
 export class InboundRecordListComponent implements OnInit {
   private readonly inventoryService = inject(InventoryService);
   private readonly warehouseService = inject(WarehouseService);
+  private readonly activatedRoute = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly filterInput$ = new Subject<string>();
@@ -60,6 +62,16 @@ export class InboundRecordListComponent implements OnInit {
   warehouseOptions: WarehouseDto[] = [];
 
   ngOnInit(): void {
+    // 支持从库存流水按关联单号跳转进来（M4-S7 A5）：?warehouseId=&sourceDocNo=
+    const params = this.activatedRoute.snapshot.queryParamMap;
+    const initialWarehouse = params.get('warehouseId');
+    const initialSourceDocNo = params.get('sourceDocNo');
+    if (initialWarehouse) {
+      this.warehouseFilter = initialWarehouse;
+    }
+    if (initialSourceDocNo) {
+      this.sourceDocNo = initialSourceDocNo;
+    }
     this.filterInput$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe(value => {

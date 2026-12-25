@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 
@@ -49,6 +49,7 @@ export class WorkOrderListComponent implements OnInit {
   private readonly materialService = inject(MaterialService);
   private readonly lineService = inject(ProductionLineService);
   private readonly routeService = inject(ProcessRouteService);
+  private readonly activatedRoute = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly filterInput$ = new Subject<string>();
@@ -90,6 +91,11 @@ export class WorkOrderListComponent implements OnInit {
   routeOptions: ProcessRouteDto[] = [];
 
   ngOnInit(): void {
+    // 支持从库存流水按关联单号跳转进来（M4-S7 A5）：?filter=WO...
+    const initialFilter = this.activatedRoute.snapshot.queryParamMap.get('filter');
+    if (initialFilter) {
+      this.filterText = initialFilter;
+    }
     this.filterInput$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe(value => {

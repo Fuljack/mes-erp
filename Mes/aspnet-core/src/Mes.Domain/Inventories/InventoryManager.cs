@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Mes.Documents;
 using Volo.Abp;
+using Volo.Abp.Data;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
@@ -111,7 +112,7 @@ public class InventoryManager : DomainService
         ledger.Decrease(input.Qty, now);
 
         // ⑤ 更新台账，EF 一并提交并做 xmin 比对
-        await _ledgerRepository.UpdateAsync(ledger, autoSave: true, cancellationToken);
+        await SaveLedgerAsync(ledger, cancellationToken);
 
         return BuildResult(ledger, -input.Qty, input.ReferenceDocNo, transaction: transaction, outboundRecord: outboundRecord);
     }
@@ -161,7 +162,7 @@ public class InventoryManager : DomainService
 
         ledger.Increase(input.Qty, now);
 
-        await _ledgerRepository.UpdateAsync(ledger, autoSave: true, cancellationToken);
+        await SaveLedgerAsync(ledger, cancellationToken);
 
         return BuildResult(ledger, input.Qty, documentNo, transaction: transaction, inboundRecord: inboundRecord);
     }
@@ -254,7 +255,7 @@ public class InventoryManager : DomainService
 
         ledger.ApplyDelta(delta, now);
 
-        await _ledgerRepository.UpdateAsync(ledger, autoSave: true, cancellationToken);
+        await SaveLedgerAsync(ledger, cancellationToken);
 
         return BuildResult(
             ledger,
@@ -334,7 +335,7 @@ public class InventoryManager : DomainService
         // 台账回退；若回退会导致负数库存，实体内部抛 NegativeOnHand
         ledger.ApplyDelta(reverseQty, now);
 
-        await _ledgerRepository.UpdateAsync(ledger, autoSave: true, cancellationToken);
+        await SaveLedgerAsync(ledger, cancellationToken);
 
         return BuildResult(ledger, reverseQty, original.ReferenceDocNo, transaction: transaction);
     }
@@ -386,6 +387,24 @@ public class InventoryManager : DomainService
         await _ledgerRepository.InsertAsync(ledger, autoSave: false, cancellationToken);
 
         return ledger;
+    }
+
+    /// <summary>
+    /// 台账保存（M4-S7 修复项）：<c>xmin</c> 乐观锁版本漂移时统一转为
+    /// <see cref="MesDomainErrorCodes.Inventory.ConcurrencyConflict"/>（409，本地化文案含「刷新后重试」），
+    /// 避免直接透出框架默认英文乐观锁提示（D-M4-3 / 回归 3.2.6 / T-INV-04）。
+    /// </summary>
+    private async Task SaveLedgerAsync(InventoryLedger ledger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _ledgerRepository.UpdateAsync(ledger, autoSave: true, cancellationToken);
+        }
+        catch (AbpDbConcurrencyException)
+        {
+            throw new BusinessException(MesDomainErrorCodes.Inventory.ConcurrencyConflict)
+                .WithData("ledgerId", ledger.Id);
+        }
     }
 
     /// <summary>数量校验：必须为正，且不得超出 numeric(18,4) 精度。</summary>

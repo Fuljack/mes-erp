@@ -370,6 +370,34 @@ public class MesHttpApiHostModule : AbpModule
         ["m4-inventory"] = "api/inventory"
     };
 
+    // M4-S7 修复项：M4 端点（含 ABP 自动 API 与自定义控制器）实际路由均在 api/app 下，
+    // 与 M1 共享前缀，无法靠前缀区分；改为按资源段归类，使 m4-inventory 文档可用。
+    private static readonly Dictionary<string, string[]> ModuleSwaggerResourceSegments = new()
+    {
+        ["m4-inventory"] = new[]
+        {
+            "api/app/inventories",
+            "api/app/stock-transactions",
+            "api/app/inbound-records",
+            "api/app/outbound-records",
+            "api/app/warehouse-locations"
+        }
+    };
+
+    private static bool MatchesModuleResource(string docName, string relativePath)
+        => ModuleSwaggerResourceSegments.TryGetValue(docName, out var segments)
+           && segments.Any(segment => relativePath.StartsWith(segment, StringComparison.OrdinalIgnoreCase));
+
+    private static bool MatchesAnyModuleResource(string relativePath)
+        => ModuleSwaggerResourceSegments.Values.Any(segments =>
+            segments.Any(segment => relativePath.StartsWith(segment, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>资源段已归属其他模块文档时返回 true，避免在共享前缀的模块文档中重复出现。</summary>
+    private static bool IsResourceOwnedByOtherModule(string docName, string relativePath)
+        => ModuleSwaggerResourceSegments.Any(pair =>
+            !string.Equals(pair.Key, docName, StringComparison.OrdinalIgnoreCase)
+            && pair.Value.Any(segment => relativePath.StartsWith(segment, StringComparison.OrdinalIgnoreCase)));
+
     private static void ConfigureSwaggerServices(ServiceConfigurationContext context, IConfiguration configuration)
     {
         context.Services.AddAbpSwaggerGenWithOAuth(
@@ -402,12 +430,23 @@ public class MesHttpApiHostModule : AbpModule
 
         if (docName == "v1")
         {
-            return !ModuleSwaggerPrefixes.Values.Any(prefix =>
-                relativePath.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
+            return !MatchesAnyModuleResource(relativePath)
+                   && !ModuleSwaggerPrefixes.Values.Any(prefix =>
+                       relativePath.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
         }
 
-        return ModuleSwaggerPrefixes.TryGetValue(docName, out var modulePrefix)
-               && relativePath.StartsWith(modulePrefix + "/", StringComparison.OrdinalIgnoreCase);
+        if (MatchesModuleResource(docName, relativePath))
+        {
+            return true;
+        }
+
+        if (ModuleSwaggerPrefixes.TryGetValue(docName, out var modulePrefix)
+            && relativePath.StartsWith(modulePrefix + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return !IsResourceOwnedByOtherModule(docName, relativePath);
+        }
+
+        return false;
     }
 
     private void ConfigureCors(ServiceConfigurationContext context, IConfiguration configuration)

@@ -895,3 +895,152 @@ D-M3-7 为实现单语句原子自增，取号 SQL 直接使用 PostgreSQL 语�
 
 - 必填约束写在 DTO 上比写在服务里更早生效，也更容易被前端契约测试发现；可空类型不是「宽容」，而是把校验责任推给了运行期。
 - 涉及库存定位的标识（仓库、物料、批次）一律不可空，缺值时应在模型校验阶段失败，而不是等到台账查询返回空。
+
+## Swagger 模块分组 m4-inventory 为空
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S7（模块验收 A 系列与 S7-3 Swagger 核验）
+
+### 问题描述
+
+`GET /swagger/m4-inventory/swagger.json` 可正常返回，但 `paths` 为空对象，库存类 7 个端点全部缺失，无法在 Swagger UI 完成 `adjust` 在线调试；同时 `v1` 与 `m1-basic` 分组里能看到库存端点，模块文档归属错位。
+
+### 错误表现
+
+- `m4-inventory` 分组 0 paths；`v1` 44 paths 中含 `/api/app/inventories` 等库存端点
+
+### 问题原因
+
+`MesHttpApiHostModule.ShouldIncludeInDoc` 仅按 URL 前缀 `api/app` 判断模块归属。M1–M4 的常规控制器全部落在 `api/app` 下，前缀无法区分模块，导致 M4 分组匹配不到、其它分组全量命中。
+
+### 解决方案
+
+- 新增 `ModuleSwaggerResourceSegments` 字典，把 `m4-inventory` 显式绑定到资源段 `api/app/inventories`、`api/app/stock-transactions`、`api/app/inbound-records`、`api/app/outbound-records`、`api/app/warehouse-locations`
+- 新增 `MatchesModuleResource` / `MatchesAnyModuleResource` / `IsResourceOwnedByOtherModule`，`ShouldIncludeInDoc` 改为「`v1` 排除所有模块资源；命中自己的资源段返回 true；`m1-basic` 等共享前缀分组剔除已归属其他模块的资源」
+- 复测：`v1` 44 paths 库存类 0、`m1-basic` 30 paths 库存类 0、`m4-inventory` 7 paths 含 `adjust` 与 `reversal`
+
+### 涉及模块
+
+- `src/Mes.HttpApi.Host/MesHttpApiHostModule.cs`
+
+### 最终结果
+
+已解决。`m4-inventory` 分组端点齐全，`adjust` / `reversal` 可在 Swagger UI 在线调试。
+
+### 经验总结
+
+- 共享 URL 前缀的多模块项目里，「按前缀判断归属」迟早失效，显式资源段归属才稳定。
+- 分组为空不等于端点缺失，先比对另一分组的 paths 再改代码，能省一半排查时间。
+
+## AbpDbConcurrencyException 未转业务错误码导致 409 无语义
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S7（并发压测演示与 A11 核验）
+
+### 问题描述
+
+两笔并发领料时，失败笔确实返回 409，但 `errors[0].code` 为 `null`，文案是 ABP 框架英文「The data you have submitted has already been changed by another user...」，前端无法按 `Mes:Inventory:*` 码分支处理，也没有中文提示。
+
+### 错误表现
+
+- `[(200), (409, code=None, 'The data you have submitted has already been changed by another user...')]`
+
+### 问题原因
+
+台账并发控制用 `xmin` 令牌 + `FOR UPDATE` 双保险，行锁释放后令牌漂移仍会由 EF 捕获为 `AbpDbConcurrencyException`，它属于框架层异常，不在 `MesDomainErrorCodes` 映射表内，于是被兜底处理成 409 + 无错误码。曾尝试在 Host 层新增 `ExceptionHandling/MesExceptionToErrorInfoConverter.cs` 统一转换，但 ABP 10.7.1 的类型与命名空间不一致，编译不通过，方案放弃。
+
+### 解决方案
+
+- 在 `InventoryManager` 内新增私有 `SaveLedgerAsync`，把 4 处 `_ledgerRepository.UpdateAsync(..., autoSave: true, ...)` 收敛到该方法
+- 方法内 `catch (AbpDbConcurrencyException)` 转 `BusinessException(MesDomainErrorCodes.Inventory.ConcurrencyConflict).WithData("ledgerId", ledger.Id)`
+- 删除失败的 Host 层转换器文件，避免留死代码
+
+### 涉及模块
+
+- `src/Mes.Domain/Inventories/InventoryManager.cs`
+
+### 最终结果
+
+已解决。失败笔返回 409 + `Mes:Inventory:ConcurrencyConflict` + 「库存已被其他操作修改，本次更新未生效，请刷新后重试。」；台账 52 → 26 不为负。
+
+### 经验总结
+
+- 框架层并发异常必须在业务层落成业务码，否则前端只能靠 409 数字猜语义。
+- 改框架扩展点前先确认目标版本的类型签名，ABP 大版本间 `IExceptionToErrorInfoConverter` 的形态变过。
+
+## 关联单号跳转缺失与 IN / 入库记录字段口径差异
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S7（A5 关联单号可跳转）
+
+### 问题描述
+
+库存流水页「关联单号」列只是纯文本，点不动；进一步核对发现取 `IN` 单号去 `InboundRecord.sourceDocNo` 反查永远未命中。
+
+### 错误表现
+
+- `IN2026122500001` / `IN2026122500002` / `IN2026122500003` 反查入库记录均 0 条，而工单号反查工单均命中
+
+### 问题原因
+
+两处字段语义不同：`StockTransaction.referenceDocNo` 存的是本笔凭证单号（`IN` / `SA`）或来源业务单号（工单号），而 `InboundRecord.sourceDocNo` 存的是工单号或 `SA` 单号，`IN` 单号在领域层并不写进入库记录，因此不能同字段反查。
+
+### 解决方案
+
+- 前端 `stock-transaction-list` 新增 `docLink(item)` 按来源分派：WO → `/m3/work-orders?filter=`；SA 且 `Outbound` → `/m4/outbound-records?targetDocNo=`；SA 非 `Outbound` → `/m4/inbound-records?sourceDocNo=`；`IN` → `/m4/inbound-records?warehouseId=<item.warehouseId>`（按仓库收敛）
+- 工单列表、出入库记录列表 `ngOnInit` 读取 `?filter=` / `?warehouseId=` / `?sourceDocNo=` / `?targetDocNo=` 初始化筛选
+- 「红冲来源」列由 GUID 前 8 位改为显示原流水单号（`originalLabel`），原流水不在当前页时回退 ID 前缀
+
+### 涉及模块
+
+- `Mes/angular/src/app/m4/stock-transactions/stock-transaction-list.component.ts` / `.html`
+- `Mes/angular/src/app/m3/work-orders/work-order-list.component.ts`
+- `Mes/angular/src/app/m4/inbound-record-list.component.ts`、`outbound-record-list.component.ts`
+
+### 最终结果
+
+已解决。浏览器实测三类跳转均生效（WO 命中 1 条、SA 命中 1 条、IN 按仓库命中 4 条），无前端报错。
+
+### 经验总结
+
+- 「单号」不是通用键，跨表关联前先确认该字段在本表里到底存什么。
+- 同名列在不同表可能承载不同语义，接口文档应写清字段来源而非只写字段名。
+
+## 工单领料两层校验导致「库存不足」用例误判
+
+### 涉及阶段
+
+- 模块 M4 / 阶段 S7（S7-1 演示与 A10 库存不足）
+
+### 问题描述
+
+以 `issuedQty=999999` 构造库存不足场景，返回 400 `Mes:WorkOrder:IssueQtyInvalid` 而不是预期的 409 `Mes:Inventory:InsufficientStock`，一度误判为库存校验未生效。
+
+### 错误表现
+
+- `http=400 code=Mes:WorkOrder:IssueQtyInvalid`，「Issued quantity must be greater than zero and cannot exceed the remaining required quantity.」
+
+### 问题原因
+
+领料存在两层校验，工单层先校验「领用量 ≤ 剩余需求量」，通过后才进入库存扣减。领用量一旦超过剩余需求量，根本走不到库存层。
+
+### 解决方案
+
+- 用例口径修正为「`issuedQty` ≤ 工单剩余需求量 且 > 当前库存」：工单 `WO2026122600006` 需求 400、库存 94，领 400 → 409 `Mes:Inventory:InsufficientStock`，台账 94 → 94 不变
+- 并发用例同理：两笔各领 X 需满足 `X ≤ 剩余需求量` 且 `X ≤ 库存 < 2X`，才能稳定一成一败
+
+### 涉及模块
+
+- 验收脚本（`s7_b` / `s7_c` / `s7_d` 用例构造）
+
+### 最终结果
+
+已解决。A10 与 A11 全部通过。
+
+### 经验总结
+
+- 断言错误码前先确认校验链顺序，多层校验时错误码归属由「最外层先失败」决定。
+- 造数要贴着约束边界走，参数给到极端值只会命中第一道闸。
